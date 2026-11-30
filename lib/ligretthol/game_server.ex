@@ -1,11 +1,11 @@
-defmodule Crapetto3.GameServer do
+defmodule Ligretthol.GameServer do
   @moduledoc """
   GenServer that manages a single game_state instance.
   """
 
   # use restart: :transient to keep the DynamicSupervisor from restarting the process in the case of a normal exit
   use GenServer, restart: :transient
-  alias Crapetto3.GameState
+  alias Ligretthol.GameState
   require Logger
 
   defstruct [:game_state, :round_countdown]
@@ -22,7 +22,7 @@ defmodule Crapetto3.GameServer do
   end
 
   def game_exists?(game_id) do
-    case Registry.lookup(Crapetto3.GameRegistry, game_id) do
+    case Registry.lookup(Ligretthol.GameRegistry, game_id) do
       [{_pid, _}] -> true
       [] -> false
     end
@@ -216,7 +216,7 @@ defmodule Crapetto3.GameServer do
 
   # Private functions
   defp via_tuple(game_id) do
-    {:via, Registry, {Crapetto3.GameRegistry, game_id}}
+    {:via, Registry, {Ligretthol.GameRegistry, game_id}}
   end
 
   defp schedule_inactivity_check do
@@ -235,7 +235,7 @@ defmodule Crapetto3.GameServer do
   ## Broadcast utility functions
   defp broadcast_countdown(%__MODULE__{game_state: game_state}, countdown) do
     Phoenix.PubSub.broadcast(
-      Crapetto3.PubSub,
+      Ligretthol.PubSub,
       "game:#{game_state.id}",
       {:countdown, countdown}
     )
@@ -245,7 +245,7 @@ defmodule Crapetto3.GameServer do
 
   def broadcast(%__MODULE__{game_state: game_state}, _message) do
     Phoenix.PubSub.broadcast(
-      Crapetto3.PubSub,
+      Ligretthol.PubSub,
       "game:#{game_state.id}",
       {:game_updated, game_state}
     )

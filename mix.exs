@@ -1,9 +1,9 @@
-defmodule Crapetto3.MixProject do
+defmodule Ligretthol.MixProject do
   use Mix.Project
 
   def project do
     [
-      app: :crapetto3,
+      app: :ligretthol,
       version: "0.1.0",
       elixir: "~> 1.20",
       elixirc_paths: elixirc_paths(Mix.env()),
@@ -28,7 +28,7 @@ defmodule Crapetto3.MixProject do
   # Type `mix help compile.app` for more information.
   def application do
     [
-      mod: {Crapetto3.Application, []},
+      mod: {Ligretthol.Application, []},
       extra_applications: [:logger, :runtime_tools]
     ]
   end
@@ -76,10 +76,10 @@ defmodule Crapetto3.MixProject do
     [
       setup: ["deps.get", "assets.setup", "assets.build"],
       "assets.setup": ["tailwind.install --if-missing", "esbuild.install --if-missing"],
-      "assets.build": ["tailwind crapetto3", "esbuild crapetto3"],
+      "assets.build": ["tailwind ligretthol", "esbuild ligretthol"],
       "assets.deploy": [
-        "tailwind crapetto3 --minify",
-        "esbuild crapetto3 --minify",
+        "tailwind ligretthol --minify",
+        "esbuild ligretthol --minify",
         "phx.digest"
       ]
     ]

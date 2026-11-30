@@ -23,7 +23,7 @@ erl_crash.dump
 /tmp/
 
 # Ignore package tarball (built via "mix hex.build").
-crapetto3-*.tar
+ligretthol-*.tar
 
 # Ignore assets that are produced by build tools.
 /priv/static/assets/
@@ -34,5 +34,5 @@ crapetto3-*.tar
 # In case you use Node.js/npm, you want to ignore these.
 npm-debug.log
 /assets/node_modules/
-
+.elixir_ls
 /.env

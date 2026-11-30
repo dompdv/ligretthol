@@ -1,4 +1,4 @@
-defmodule Crapetto3.UUID do
+defmodule Ligretthol.UUID do
   @moduledoc """
   Génération d'UUID v4 sans dépendance externe, basée sur `:crypto`.
   """

@@ -1,7 +1,7 @@
-defmodule Crapetto3.GameStateTest do
+defmodule Ligretthol.GameStateTest do
   use ExUnit.Case, async: true
 
-  alias Crapetto3.GameState
+  alias Ligretthol.GameState
 
   describe "new/1" do
     test "creates a new game state with given id" do

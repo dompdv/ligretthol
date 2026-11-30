@@ -1,4 +1,4 @@
-defmodule Crapetto3Web.ErrorJSON do
+defmodule LigrettholWeb.ErrorJSON do
   @moduledoc """
   This module is invoked by your endpoint in case of errors on JSON requests.
 

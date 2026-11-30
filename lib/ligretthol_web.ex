@@ -1,12 +1,12 @@
-defmodule Crapetto3Web do
+defmodule LigrettholWeb do
   @moduledoc """
   The entrypoint for defining your web interface, such
   as controllers, components, channels, and so on.
 
   This can be used in your application as:
 
-      use Crapetto3Web, :controller
-      use Crapetto3Web, :html
+      use LigrettholWeb, :controller
+      use LigrettholWeb, :html
 
   The definitions below will be executed for every controller,
   component, etc, so keep them short and clean, focused
@@ -39,7 +39,7 @@ defmodule Crapetto3Web do
     quote do
       use Phoenix.Controller,
         formats: [:html, :json],
-        layouts: [html: Crapetto3Web.Layouts]
+        layouts: [html: LigrettholWeb.Layouts]
 
       import Plug.Conn
 
@@ -50,7 +50,7 @@ defmodule Crapetto3Web do
   def live_view do
     quote do
       use Phoenix.LiveView,
-        layout: {Crapetto3Web.Layouts, :app}
+        layout: {LigrettholWeb.Layouts, :app}
 
       unquote(html_helpers())
     end
@@ -82,7 +82,7 @@ defmodule Crapetto3Web do
       # HTML escaping functionality
       import Phoenix.HTML
       # Core UI components and translation
-      import Crapetto3Web.CoreComponents
+      import LigrettholWeb.CoreComponents
 
       # Shortcut for generating JS commands
       alias Phoenix.LiveView.JS
@@ -95,9 +95,9 @@ defmodule Crapetto3Web do
   def verified_routes do
     quote do
       use Phoenix.VerifiedRoutes,
-        endpoint: Crapetto3Web.Endpoint,
-        router: Crapetto3Web.Router,
-        statics: Crapetto3Web.static_paths()
+        endpoint: LigrettholWeb.Endpoint,
+        router: LigrettholWeb.Router,
+        statics: LigrettholWeb.static_paths()
     end
   end
 

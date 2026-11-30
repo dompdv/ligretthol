@@ -1,11 +1,11 @@
-defmodule Crapetto3Web.PlayerLive do
+defmodule LigrettholWeb.PlayerLive do
   @moduledoc """
   Game LiveView - handles both game viewing and player participation.
   """
 
-  use Crapetto3Web, :live_view
-  alias Crapetto3.GameServer
-  import Crapetto3Web.GameTable
+  use LigrettholWeb, :live_view
+  alias Ligretthol.GameServer
+  import LigrettholWeb.GameTable
   require Logger
 
   @key_to_event %{
@@ -24,7 +24,7 @@ defmodule Crapetto3Web.PlayerLive do
       game = GameServer.get_game(game_id)
 
       if connected?(socket) do
-        Phoenix.PubSub.subscribe(Crapetto3.PubSub, "game:#{game_id}")
+        Phoenix.PubSub.subscribe(Ligretthol.PubSub, "game:#{game_id}")
       end
 
       current_player = get_current_player(game, player_id)
@@ -208,7 +208,7 @@ defmodule Crapetto3Web.PlayerLive do
       <!-- Top navigation bar -->
       <div class="fixed top-0 left-0 right-0 z-50 bg-gray-800 border-b border-gray-700">
         <div class="flex items-center justify-between px-6 py-3">
-          <a href="/" class="text-blue-400 text-xl font-bold hover:text-blue-300">Crapetto</a>
+          <a href="/" class="text-blue-400 text-xl font-bold hover:text-blue-300">Ligretthol</a>
           <div class="flex items-center gap-6">
             <div class="text-lg font-medium">
               <span class="text-green-400">{@current_player.pseudo}</span>

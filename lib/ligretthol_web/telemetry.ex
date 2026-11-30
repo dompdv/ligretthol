@@ -1,4 +1,4 @@
-defmodule Crapetto3Web.Telemetry do
+defmodule LigrettholWeb.Telemetry do
   use Supervisor
   import Telemetry.Metrics
 
@@ -64,7 +64,7 @@ defmodule Crapetto3Web.Telemetry do
     [
       # A module, function and arguments to be invoked periodically.
       # This function must call :telemetry.execute/3 and a metric must be added above.
-      # {Crapetto3Web, :count_users, []}
+      # {LigrettholWeb, :count_users, []}
     ]
   end
 end

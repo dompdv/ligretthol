@@ -1,4 +1,4 @@
-defmodule Crapetto3Web.CoreComponents do
+defmodule LigrettholWeb.CoreComponents do
   @moduledoc """
   Provides core UI components.
   """

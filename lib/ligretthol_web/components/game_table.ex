@@ -1,13 +1,13 @@
-defmodule Crapetto3Web.GameTable do
+defmodule LigrettholWeb.GameTable do
   @moduledoc """
-  LiveView components for rendering the Crapetto game board and related UI elements.
+  LiveView components for rendering the Ligretthol game board and related UI elements.
 
   This module provides functions to render the game table, player decks, central stacks,
   score displays, and other game-related interface components used across the application.
   """
 
   # In Phoenix apps, the line is typically: use MyAppWeb, :html
-  use Crapetto3Web, :html
+  use LigrettholWeb, :html
 
   def game_table(assigns) do
     ~H"""
@@ -43,7 +43,7 @@ defmodule Crapetto3Web.GameTable do
       <.button
         id="copy-invitation-link"
         phx-hook="CopyToClipboard"
-        data-text={url(Crapetto3Web.Endpoint, ~p"/game/#{@game_id}")}
+        data-text={url(LigrettholWeb.Endpoint, ~p"/game/#{@game_id}")}
         class="bg-blue-600 hover:bg-blue-700 text-white"
       >
         <div class="flex flex-row gap-2 items-center">

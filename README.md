@@ -1,4 +1,4 @@
-# Crapetto
+# Ligretthol
 
 This is a hobby project. It is a digital implementation of the **Ligretto** card game, built as a real-time multiplayer web application using **Elixir/Phoenix LiveView**. It was a fun project: leveraging Elixir multi-process abilities, not using any database, not writing a line of javascript (thanks Liveview).
 

@@ -1,10 +1,10 @@
-defmodule Crapetto3Web.HomeLive do
+defmodule LigrettholWeb.HomeLive do
   @moduledoc """
   Home page LiveView - displays a button to create a new game.
   """
 
-  use Crapetto3Web, :live_view
-  alias Crapetto3.GameSupervisor
+  use LigrettholWeb, :live_view
+  alias Ligretthol.GameSupervisor
 
   @impl true
   def mount(_params, _session, socket) do
@@ -13,7 +13,7 @@ defmodule Crapetto3Web.HomeLive do
 
   @impl true
   def handle_event("create_game", _params, socket) do
-    id = Crapetto3.UUID.uuid4()
+    id = Ligretthol.UUID.uuid4()
 
     case GameSupervisor.create_game(id) do
       {:ok, id} ->
@@ -31,7 +31,7 @@ defmodule Crapetto3Web.HomeLive do
       <!-- Header -->
       <div class="bg-gray-800 border-b border-gray-700">
         <div class="max-w-4xl mx-auto px-6 py-4">
-          <h1 class="text-3xl font-bold text-blue-400">Crapetto</h1>
+          <h1 class="text-3xl font-bold text-blue-400">Ligretthol</h1>
         </div>
       </div>
 

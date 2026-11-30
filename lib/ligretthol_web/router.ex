@@ -1,12 +1,12 @@
-defmodule Crapetto3Web.Router do
-  use Crapetto3Web, :router
+defmodule LigrettholWeb.Router do
+  use LigrettholWeb, :router
   import Phoenix.LiveView.Router
 
   pipeline :browser do
     plug :accepts, ["html"]
     plug :fetch_session
     plug :fetch_live_flash
-    plug :put_root_layout, html: {Crapetto3Web.Layouts, :root}
+    plug :put_root_layout, html: {LigrettholWeb.Layouts, :root}
     plug :protect_from_forgery
     plug :put_secure_browser_headers
   end
@@ -15,7 +15,7 @@ defmodule Crapetto3Web.Router do
     plug :accepts, ["json"]
   end
 
-  scope "/", Crapetto3Web do
+  scope "/", LigrettholWeb do
     pipe_through :browser
 
     live "/", HomeLive, :index
@@ -23,12 +23,12 @@ defmodule Crapetto3Web.Router do
     live "/game/:game_id", GameLive
   end
 
-  scope "/api", Crapetto3Web do
+  scope "/api", LigrettholWeb do
     pipe_through :api
   end
 
   # Enable LiveDashboard in development
-  if Application.compile_env(:crapetto3, :dev_routes) do
+  if Application.compile_env(:ligretthol, :dev_routes) do
     # If you want to use the LiveDashboard in production, you should put
     # it behind authentication and allow only admins to access it.
     # If your application does not have an admins-only section yet,
@@ -39,7 +39,7 @@ defmodule Crapetto3Web.Router do
     scope "/dev" do
       pipe_through [:fetch_session, :protect_from_forgery]
 
-      live_dashboard "/dashboard", metrics: Crapetto3Web.Telemetry
+      live_dashboard "/dashboard", metrics: LigrettholWeb.Telemetry
     end
   end
 end

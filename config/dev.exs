@@ -6,7 +6,7 @@ import Config
 # The watchers configuration can be used to run external
 # watchers to your application. For example, we can use it
 # to bundle .js and .css sources.
-config :crapetto3, Crapetto3Web.Endpoint,
+config :ligretthol, LigrettholWeb.Endpoint,
   # Binding to loopback ipv4 address prevents access from other machines.
   # Change to `ip: {0, 0, 0, 0}` to allow access from other machines.
   http: [ip: {127, 0, 0, 1}, port: 4000],
@@ -15,8 +15,8 @@ config :crapetto3, Crapetto3Web.Endpoint,
   debug_errors: true,
   secret_key_base: "c9BeM6DIESmKULyhz5psNdXb9R1YVx3jDbdOW3ICE8onZi8lYp21y0oJmXEOAH2s",
   watchers: [
-    esbuild: {Esbuild, :install_and_run, [:crapetto3, ~w(--sourcemap=inline --watch)]},
-    tailwind: {Tailwind, :install_and_run, [:crapetto3, ~w(--watch)]}
+    esbuild: {Esbuild, :install_and_run, [:ligretthol, ~w(--sourcemap=inline --watch)]},
+    tailwind: {Tailwind, :install_and_run, [:ligretthol, ~w(--watch)]}
   ]
 
 # ## SSL Support
@@ -43,7 +43,7 @@ config :crapetto3, Crapetto3Web.Endpoint,
 # different ports.
 
 # Enable dev routes for dashboard and mailbox
-config :crapetto3, dev_routes: true
+config :ligretthol, dev_routes: true
 
 # Do not include metadata nor timestamps in development logs
 config :logger, :console, format: "[$level] $message\n"

@@ -8,8 +8,8 @@ const path = require("path")
 module.exports = {
   content: [
     "./js/**/*.js",
-    "../lib/crapetto3_web.ex",
-    "../lib/crapetto3_web/**/*.*ex"
+    "../lib/ligretthol_web.ex",
+    "../lib/ligretthol_web/**/*.*ex"
   ],
   theme: {
     extend: {

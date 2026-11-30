@@ -1,6 +1,6 @@
-defmodule Crapetto3.GameState do
+defmodule Ligretthol.GameState do
   @moduledoc """
-  Core game state management and logic for Crapetto multiplayer card game.
+  Core game state management and logic for Ligretthol multiplayer card game.
 
   This module manages the complete game state including players, cards, stacks,
   and game flow transitions through states: :joining → :round_pending → :round_playing → :round_over → :over.
@@ -9,7 +9,7 @@ defmodule Crapetto3.GameState do
 
   @enforce_keys [:id]
 
-  alias Crapetto3.Player
+  alias Ligretthol.Player
 
   defstruct [
     :id,

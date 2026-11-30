@@ -1,10 +1,10 @@
-defmodule Crapetto3.GameSupervisor do
+defmodule Ligretthol.GameSupervisor do
   @moduledoc """
   Dynamic supervisor that manages game server processes.
   """
 
   use DynamicSupervisor
-  alias Crapetto3.GameServer
+  alias Ligretthol.GameServer
 
   def start_link(init_arg) do
     DynamicSupervisor.start_link(__MODULE__, init_arg, name: __MODULE__)
