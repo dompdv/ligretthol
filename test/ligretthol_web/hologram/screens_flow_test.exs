@@ -53,8 +53,9 @@ defmodule LigrettholWeb.Hologram.ScreensFlowTest do
     # action :join_succeeded -> put_page(PlayerPage).
     lobby = %Hologram.Component{props: %{game_id: game_id}}
 
+    # Form submit events carry string keys, like the browser sends them.
     assert %{next_command: %{name: :join_game, params: %{pseudo: "alice"}}} =
-             GamePage.action(:join_submitted, %{event: %{pseudo: "alice"}}, lobby)
+             GamePage.action(:join_submitted, %{event: %{"pseudo" => "alice"}}, lobby)
 
     join_server =
       GamePage.command(:join_game, %{game_id: game_id, pseudo: "alice"}, %Hologram.Server{})
@@ -110,20 +111,50 @@ defmodule LigrettholWeb.Hologram.ScreensFlowTest do
 
     assert component.state.game_state == :round_playing
 
-    # A play (click or keyboard) dispatches a command; the resulting broadcast
-    # reconciles the screen through the same :game_updated action.
-    assert %Hologram.Server{} =
-             PlayerPage.command(
-               :show_three,
-               %{game_id: game_id, player_id: player_id},
-               %Hologram.Server{}
-             )
+    # Subscribe to the player's private deck channel only now, so the
+    # earlier :my_deck_updated broadcasts (empty decks in :round_pending)
+    # are not in the mailbox.
+    :ok =
+      Phoenix.PubSub.subscribe(
+        Hologram.PubSub,
+        "hologram:channel:player:#{game_id}:#{player_id}"
+      )
 
+    # A play (click or keyboard) dispatches a command. The command reply
+    # carries the authoritative state directly (~1 RTT): sanitized game +
+    # own deck + revision, no need to wait for the SSE broadcast.
+    server =
+      PlayerPage.command(
+        :show_three,
+        %{game_id: game_id, player_id: player_id},
+        %Hologram.Server{}
+      )
+
+    assert %{
+             name: :game_updated,
+             params: %{game: reply_game, my_deck: reply_deck, revision: reply_revision}
+           } = server.next_action
+
+    assert reply_game.id == game_id
+    assert length(reply_deck.displayed) == 3
+    assert reply_revision == GameServer.get_revision(game_id)
+
+    # The same mutation is also broadcast: sanitized game on the public
+    # channel, real deck on the player's private channel.
     assert_receive {:broadcast_action, {:game, ^game_id}, :game_updated, %{game: updated}, []}
 
-    component = PlayerPage.action(:game_updated, %{game: updated}, component)
+    assert_receive {:broadcast_action, {:player, ^game_id, ^player_id}, :my_deck_updated,
+                    %{deck: deck}, []}
 
-    assert component.state.game == updated
+    # The player screen applies both, like the browser would: the private
+    # deck first, then the public broadcast merged with it.
+    component = PlayerPage.action(:my_deck_updated, %{deck: deck, revision: 1}, component)
+    component = PlayerPage.action(:game_updated, %{game: updated, revision: 2}, component)
+
+    assert component.state.game_state == :round_playing
+    assert component.state.revision == 2
+    # the effective game merges the public broadcast with the private deck
+    assert GameState.get_player_deck(component.state.game, player_id) == deck
     assert length(component.state.current_player_data.deck.displayed) == 3
     assert is_map(component.state.slot_animations)
   end

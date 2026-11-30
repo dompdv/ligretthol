@@ -623,4 +623,58 @@ defmodule Ligretthol.GameStateTest do
       end
     end
   end
+
+  describe "public_game/1" do
+    setup do
+      game_state = GameState.new("test-game")
+      {:ok, game_state, alice} = GameState.add_player(game_state, "Alice")
+      {:ok, game_state, bob} = GameState.add_player(game_state, "Bob")
+      game_state = GameState.start_game(game_state) |> GameState.start_new_round()
+      game_state = GameState.show_three(game_state, alice.id)
+      {:ok, game_state: game_state, alice: alice, bob: bob}
+    end
+
+    test "hides the hand and every card below the top of ligretto and displayed", %{
+      game_state: game_state,
+      alice: alice
+    } do
+      public = GameState.public_game(game_state)
+      public_deck = GameState.get_player_deck(public, alice.id)
+
+      assert public_deck.deck == []
+      # only the top card stays visible, the rest is masked but the length is kept
+      assert hd(public_deck.ligretto) ==
+               hd(GameState.get_player_deck(game_state, alice.id).ligretto)
+
+      assert length(public_deck.ligretto) == 10
+      assert tl(public_deck.ligretto) |> Enum.all?(&(&1 == :hidden))
+
+      assert hd(public_deck.displayed) ==
+               hd(GameState.get_player_deck(game_state, alice.id).displayed)
+
+      assert tl(public_deck.displayed) |> Enum.all?(&(&1 == :hidden))
+    end
+
+    test "keeps visible data intact: series, stacks, players, scores, state", %{
+      game_state: game_state,
+      alice: alice
+    } do
+      public = GameState.public_game(game_state)
+
+      real_deck = GameState.get_player_deck(game_state, alice.id)
+      assert GameState.get_player_deck(public, alice.id).series == real_deck.series
+      assert public.stacks == game_state.stacks
+      assert public.players_full == game_state.players_full
+      assert public.state == game_state.state
+      assert public.series == game_state.series
+    end
+
+    test "does not mutate the original game", %{game_state: game_state, alice: alice} do
+      _public = GameState.public_game(game_state)
+
+      real_deck = GameState.get_player_deck(game_state, alice.id)
+      assert real_deck.deck != []
+      assert Enum.all?(tl(real_deck.ligretto), &is_tuple/1)
+    end
+  end
 end

@@ -8,7 +8,7 @@ defmodule Ligretthol.GameServer do
   alias Ligretthol.GameState
   require Logger
 
-  defstruct [:game_state, :round_countdown]
+  defstruct [:game_state, :round_countdown, revision: 0]
 
   @timeout :timer.hours(1)
   @inactivity_check_interval :timer.minutes(1)
@@ -29,6 +29,10 @@ defmodule Ligretthol.GameServer do
   end
 
   def get_game(game_id), do: GenServer.call(via_tuple(game_id), :get_game)
+
+  # Monotonic counter bumped on every game-state mutation; lets clients ask
+  # "anything new since revision N?" instead of resyncing the full state.
+  def get_revision(game_id), do: GenServer.call(via_tuple(game_id), :get_revision)
 
   # Delegated changing state functions
 
@@ -119,18 +123,18 @@ defmodule Ligretthol.GameServer do
 
       # Case of error management
       {:ok, updated_game_state, _} = result ->
-        updated_state = %{state | game_state: updated_game_state}
+        updated_state = bump_revision(%{state | game_state: updated_game_state})
         broadcast(updated_state, {function, parameters})
         {:reply, result, updated_state, @timeout}
 
       {:ok, updated_game_state} = result ->
-        updated_state = %{state | game_state: updated_game_state}
+        updated_state = bump_revision(%{state | game_state: updated_game_state})
         broadcast(updated_state, {function, parameters})
         {:reply, result, updated_state, @timeout}
 
       # No error management, the function in GameState always return a %GameState{}
       updated_game_state ->
-        updated_state = %{state | game_state: updated_game_state}
+        updated_state = bump_revision(%{state | game_state: updated_game_state})
         broadcast(updated_state, {function, parameters})
         {:reply, updated_game_state, updated_state, @timeout}
     end
@@ -139,7 +143,13 @@ defmodule Ligretthol.GameServer do
   def handle_call(:start_game, _from, %__MODULE__{game_state: game_state} = state) do
     # Start the game
     updated_game_state = GameState.start_game(game_state)
-    updated_state = %{state | game_state: updated_game_state, round_countdown: @round_countdown}
+
+    updated_state = %{
+      bump_revision(state)
+      | game_state: updated_game_state,
+        round_countdown: @round_countdown
+    }
+
     schedule_round_countdown()
     # Broadcast the new countdown value and then the new game state
     broadcast_countdown(state, @round_countdown)
@@ -151,7 +161,13 @@ defmodule Ligretthol.GameServer do
   def handle_call(:start_another_round, _from, %__MODULE__{game_state: game_state} = state) do
     # Start the game
     updated_game_state = GameState.start_another_round(game_state)
-    updated_state = %{state | game_state: updated_game_state, round_countdown: @round_countdown}
+
+    updated_state = %{
+      bump_revision(state)
+      | game_state: updated_game_state,
+        round_countdown: @round_countdown
+    }
+
     schedule_round_countdown()
     # Broadcast the new countdown value and then the new game state
     broadcast_countdown(state, @round_countdown)
@@ -166,6 +182,10 @@ defmodule Ligretthol.GameServer do
 
   def handle_call(:get_game_id, _from, %__MODULE__{game_state: game_state} = state) do
     {:reply, game_state.id, state, @timeout}
+  end
+
+  def handle_call(:get_revision, _from, %__MODULE__{revision: revision} = state) do
+    {:reply, revision, state, @timeout}
   end
 
   @impl true
@@ -197,7 +217,7 @@ defmodule Ligretthol.GameServer do
       schedule_round_countdown()
       {:noreply, %{state | round_countdown: new_countdown}, @timeout}
     else
-      updated_state = %{state | game_state: GameState.start_new_round(game_state)}
+      updated_state = %{bump_revision(state) | game_state: GameState.start_new_round(game_state)}
       broadcast(updated_state)
       {:noreply, updated_state, @timeout}
     end
@@ -211,6 +231,10 @@ defmodule Ligretthol.GameServer do
   # Private functions
   defp via_tuple(game_id) do
     {:via, Registry, {Ligretthol.GameRegistry, game_id}}
+  end
+
+  defp bump_revision(%__MODULE__{revision: revision} = state) do
+    %{state | revision: revision + 1}
   end
 
   defp schedule_inactivity_check do
@@ -239,8 +263,21 @@ defmodule Ligretthol.GameServer do
 
   def broadcast(state), do: broadcast(state, nil)
 
-  def broadcast(%__MODULE__{game_state: game_state}, _message) do
-    hologram_broadcast({:game, game_state.id}, :game_updated, game: game_state)
+  # The sanitized game goes to the shared channel; each player's real deck
+  # goes to their own private channel, so hidden cards (hand, ligretto and
+  # displayed below the top) never reach another client.
+  def broadcast(%__MODULE__{game_state: game_state, revision: revision}, _message) do
+    hologram_broadcast({:game, game_state.id}, :game_updated, %{
+      game: GameState.public_game(game_state),
+      revision: revision
+    })
+
+    for player_id <- game_state.players do
+      hologram_broadcast({:player, game_state.id, player_id}, :my_deck_updated, %{
+        deck: GameState.get_player_deck(game_state, player_id),
+        revision: revision
+      })
+    end
   end
 
   # Hologram is disabled in some environments (plain `mix phx.server` in dev,

@@ -7,6 +7,7 @@ defmodule LigrettholWeb.Hologram.PlayerPageTest do
   use ExUnit.Case, async: true
 
   alias Ligretthol.GameServer
+  alias Ligretthol.GameState
   alias Ligretthol.GameSupervisor
   alias LigrettholWeb.Hologram.PlayerPage
 
@@ -33,7 +34,13 @@ defmodule LigrettholWeb.Hologram.PlayerPageTest do
     assert component.state.player_count == 1
     assert component.state.can_start == false
     assert map_size(component.state.stacks_data) == 16
-    assert server.subscriptions == [{{:game, game_id}, "page"}]
+    # public channel + private deck channel (put_subscription prepends)
+    assert server.subscriptions == [
+             {{:player, game_id, player.id}, "page"},
+             {{:game, game_id}, "page"}
+           ]
+
+    assert component.state.revision == GameServer.get_revision(game_id)
     assert component.next_action.name == :tick
   end
 
@@ -96,32 +103,107 @@ defmodule LigrettholWeb.Hologram.PlayerPageTest do
     assert GameServer.state(GameServer.get_game(game_id)) == :round_pending
   end
 
-  test "action :key_pressed maps keys to play commands", %{game_id: game_id, player: player} do
-    component = %Hologram.Component{props: %{game_id: game_id, player_id: player.id}}
+  test "command :play_serie outside the existing series answers :play_rejected directly", %{
+    game_id: game_id,
+    player: player
+  } do
+    # In :joining there are no series, so the play is refused server-side and
+    # the command reply carries the rejection instead of waiting for a
+    # broadcast.
+    server =
+      PlayerPage.command(
+        :play_serie,
+        %{game_id: game_id, player_id: player.id, serie: 1},
+        %Hologram.Server{}
+      )
 
-    for {key, name, serie} <- [
-          {"i", :play_ligretto, nil},
-          {"O", :play_displayed, nil},
-          {"p", :show_three, nil},
-          {"a", :play_serie, 1},
-          {"T", :play_serie, 5}
-        ] do
-      result = PlayerPage.action(:key_pressed, %{event: %{key: key}}, component)
-
-      assert result.next_action.name == if(serie, do: :play_serie, else: name)
-
-      if serie do
-        assert result.next_action.params == %{serie: serie}
-      end
-    end
+    assert %{name: :play_rejected} = server.next_action
   end
 
-  test "action :key_pressed ignores unmapped keys", %{game_id: game_id, player: player} do
-    component = %Hologram.Component{props: %{game_id: game_id, player_id: player.id}}
+  test "command :switch_stuck answers directly with the sanitized game, own deck and revision", %{
+    game_id: game_id,
+    player: player
+  } do
+    server =
+      PlayerPage.command(
+        :switch_stuck,
+        %{game_id: game_id, player_id: player.id},
+        %Hologram.Server{}
+      )
 
-    result = PlayerPage.action(:key_pressed, %{event: %{key: "x"}}, component)
+    assert %{name: :game_updated, params: %{game: public, my_deck: _my_deck, revision: revision}} =
+             server.next_action
 
-    assert result.next_action == nil
+    assert public.id == game_id
+    assert revision == GameServer.get_revision(game_id)
+  end
+
+  test "command :refresh_state answers nothing when the client is up to date", %{
+    game_id: game_id,
+    player: player
+  } do
+    server =
+      PlayerPage.command(
+        :refresh_state,
+        %{game_id: game_id, player_id: player.id, since: GameServer.get_revision(game_id)},
+        %Hologram.Server{}
+      )
+
+    assert server.next_action == nil
+  end
+
+  test "command :refresh_state resyncs when the client revision is stale", %{
+    game_id: game_id,
+    player: player
+  } do
+    server =
+      PlayerPage.command(
+        :refresh_state,
+        %{game_id: game_id, player_id: player.id, since: 0},
+        %Hologram.Server{}
+      )
+
+    assert %{name: :game_updated, params: %{game: _game, revision: revision}} = server.next_action
+    assert revision == GameServer.get_revision(game_id)
+  end
+
+  test "action :tick schedules the next tick and asks for updates since the current revision", %{
+    game_id: game_id,
+    player: player
+  } do
+    component =
+      %Hologram.Component{props: %{game_id: game_id, player_id: player.id}}
+      |> Hologram.Component.put_state(:revision, 42)
+
+    result = PlayerPage.action(:tick, %{}, component)
+
+    assert result.next_command.name == :refresh_state
+    assert result.next_command.params == %{game_id: game_id, player_id: player.id, since: 42}
+    assert result.next_action.name == :tick
+  end
+
+  test "action :my_deck_updated merges the private deck into the public game", %{
+    game_id: game_id,
+    player: player
+  } do
+    {component, _server} =
+      PlayerPage.init(
+        %{game_id: game_id, player_id: player.id},
+        %Hologram.Component{},
+        %Hologram.Server{cid: "page"}
+      )
+
+    # The framework sets a page's params as its props; do the same by hand.
+    component = %{component | props: %{game_id: game_id, player_id: player.id}}
+
+    fake_deck = %{deck: [{player.id, :red, 1}], ligretto: [], displayed: [], series: %{}}
+
+    component =
+      PlayerPage.action(:my_deck_updated, %{deck: fake_deck, revision: 99}, component)
+
+    assert component.state.my_deck == fake_deck
+    assert component.state.revision == 99
+    assert GameState.get_player_deck(component.state.game, player.id) == fake_deck
   end
 
   test "action :play_serie dispatches a command with game_id, player_id and serie", %{

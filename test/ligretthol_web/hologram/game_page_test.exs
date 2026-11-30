@@ -6,6 +6,7 @@ defmodule LigrettholWeb.Hologram.GamePageTest do
   use ExUnit.Case, async: true
 
   alias Ligretthol.GameServer
+  alias Ligretthol.GameState
   alias Ligretthol.GameSupervisor
   alias LigrettholWeb.Hologram.GamePage
 
@@ -74,8 +75,35 @@ defmodule LigrettholWeb.Hologram.GamePageTest do
 
     server = GamePage.command(:refresh_state, %{game_id: game_id}, %Hologram.Server{})
 
-    assert %{name: :game_updated, params: %{game: game}} = server.next_action
+    assert %{name: :game_updated, params: %{game: game, revision: revision}} = server.next_action
     assert [%{pseudo: "alice"}] = GameServer.players_full(game)
+    assert revision == GameServer.get_revision(game_id)
+  end
+
+  test "command :refresh_state answers nothing when the client revision is current", %{
+    game_id: game_id
+  } do
+    server =
+      GamePage.command(
+        :refresh_state,
+        %{game_id: game_id, since: GameServer.get_revision(game_id)},
+        %Hologram.Server{}
+      )
+
+    assert server.next_action == nil
+  end
+
+  test "action :game_updated stores the sanitized game and its revision", %{game_id: game_id} do
+    {component, _server} =
+      GamePage.init(%{game_id: game_id}, %Hologram.Component{}, %Hologram.Server{cid: "page"})
+
+    game = GameState.public_game(GameServer.get_game(game_id))
+
+    component = GamePage.action(:game_updated, %{game: game, revision: 12}, component)
+
+    assert component.state.game == game
+    assert component.state.revision == 12
+    assert component.state.game_state == :joining
   end
 
   test "command :refresh_state on a dead game queues :game_not_found" do

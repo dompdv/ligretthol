@@ -12,6 +12,7 @@ defmodule LigrettholWeb.Hologram.GamePage do
   @refresh_interval :timer.seconds(10)
 
   alias Ligretthol.GameServer
+  alias Ligretthol.GameState
   alias LigrettholWeb.Hologram.BoardLogic
   alias LigrettholWeb.Hologram.Components.Countdown
   alias LigrettholWeb.Hologram.Components.InviteLink
@@ -30,11 +31,14 @@ defmodule LigrettholWeb.Hologram.GamePage do
 
   def init(%{game_id: game_id} = _params, component, server) do
     if GameServer.game_exists?(game_id) do
-      game = GameServer.get_game(game_id)
+      # Spectators only ever receive the sanitized game.
+      game = GameState.public_game(GameServer.get_game(game_id))
 
       component =
         component
         |> put_view_state(game)
+        |> put_state(:game, game)
+        |> put_state(:revision, GameServer.get_revision(game_id))
         |> put_state(:countdown, nil)
         |> put_state(:countdown_progress, nil)
         |> put_state(:error, nil)
@@ -56,7 +60,7 @@ defmodule LigrettholWeb.Hologram.GamePage do
       <div class="fixed top-0 left-0 right-0 z-50 bg-gray-800 border-b border-gray-700">
         <div class="flex items-center justify-between px-6 py-3">
           <Hologram.UI.Link to={LigrettholWeb.Hologram.HomePage} class="text-blue-400 text-xl font-bold hover:text-blue-300">
-            Ligretthol
+            Ligrett-Hol
           </Hologram.UI.Link>
           <div class="flex items-center gap-6">
             <div class="text-lg font-medium text-orange-400">
@@ -166,7 +170,10 @@ defmodule LigrettholWeb.Hologram.GamePage do
   # Broadcast-driven actions (client side)
 
   def action(:game_updated, params, component) do
-    put_view_state(component, params.game)
+    component
+    |> put_state(:game, params.game)
+    |> put_state(:revision, params[:revision] || Map.get(component.state, :revision))
+    |> put_view_state(params.game)
   end
 
   def action(:countdown, params, component) do
@@ -183,10 +190,14 @@ defmodule LigrettholWeb.Hologram.GamePage do
 
   # Refresh loop: realtime delivery is at-most-once, so a missed broadcast
   # (SSE gap, laptop sleep) would otherwise leave the lobby stale until the
-  # next event. The tick re-syncs from the authoritative GameServer.
+  # next event. The tick re-syncs from the authoritative GameServer, asking
+  # only for updates newer than the last applied revision.
   def action(:tick, _params, component) do
     component
-    |> put_command(:refresh_state, game_id: component.props.game_id)
+    |> put_command(:refresh_state,
+      game_id: component.props.game_id,
+      since: Map.get(component.state, :revision)
+    )
     |> put_action(name: :tick, delay: @refresh_interval)
   end
 
@@ -240,7 +251,16 @@ defmodule LigrettholWeb.Hologram.GamePage do
 
   def command(:refresh_state, params, server) do
     if GameServer.game_exists?(params.game_id) do
-      put_action(server, :game_updated, game: GameServer.get_game(params.game_id))
+      revision = GameServer.get_revision(params.game_id)
+
+      if is_integer(params[:since]) and params[:since] >= revision do
+        server
+      else
+        put_action(server, :game_updated,
+          game: GameState.public_game(GameServer.get_game(params.game_id)),
+          revision: revision
+        )
+      end
     else
       put_action(server, :game_not_found)
     end

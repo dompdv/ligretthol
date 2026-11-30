@@ -85,6 +85,36 @@ defmodule Ligretthol.GameState do
 
   def rounds_history(%__MODULE__{rounds_history: rounds_history}), do: rounds_history
 
+  @doc """
+  Returns a copy of the game with every player deck sanitized for public
+  broadcast: the hand is emptied and every card below the top of the
+  ligretto and displayed piles is replaced by `:hidden`. Series cards stay
+  (they are visible on the table) and pile lengths are preserved so view
+  diffs keep working. A player's real deck only ever travels on their
+  private `{:player, game_id, player_id}` channel.
+  """
+  def public_game(%__MODULE__{} = game_state) do
+    decks =
+      Map.new(game_state.players_decks, fn {player_id, deck} ->
+        {player_id, public_deck(deck)}
+      end)
+
+    %__MODULE__{game_state | players_decks: decks}
+  end
+
+  defp public_deck(%{deck: _deck, ligretto: ligretto, displayed: displayed, series: series}) do
+    %{
+      deck: [],
+      ligretto: mask_below_top(ligretto),
+      displayed: mask_below_top(displayed),
+      series: series
+    }
+  end
+
+  defp mask_below_top([]), do: []
+
+  defp mask_below_top([top | rest]), do: [top | List.duplicate(:hidden, length(rest))]
+
   #### Setter
   defp set_state(%__MODULE__{} = game_state, new_state) do
     %__MODULE__{game_state | state: new_state}

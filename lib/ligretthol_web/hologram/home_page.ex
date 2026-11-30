@@ -20,14 +20,14 @@ defmodule LigrettholWeb.Hologram.HomePage do
     <div class="min-h-screen bg-gray-900 text-white">
       <div class="bg-gray-800 border-b border-gray-700">
         <div class="max-w-4xl mx-auto px-6 py-4">
-          <h1 class="text-3xl font-bold text-blue-400">Ligretthol</h1>
+          <h1 class="text-3xl font-bold text-blue-400">Ligret-Hol</h1>
         </div>
       </div>
 
       <div class="max-w-4xl mx-auto px-6 py-12">
         <div class="text-center mb-16">
           <h2 class="text-5xl font-bold text-white mb-6">
-            Le jeu de cartes le plus <span class="text-red-400">rapide</span>
+            Jeu de cartes <span class="text-red-400">rapide</span>
             et <span class="text-green-400">addictif</span>
             !
           </h2>

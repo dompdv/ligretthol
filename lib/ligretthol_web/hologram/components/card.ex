@@ -25,7 +25,7 @@ defmodule LigrettholWeb.Hologram.Components.Card do
       cond do
         tiny -> "text-xs"
         small -> "text-sm"
-        true -> "text-lg"
+        true -> "text-2xl"
       end
 
     bg =
