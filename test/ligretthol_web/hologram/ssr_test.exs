@@ -8,6 +8,7 @@ defmodule LigrettholWeb.Hologram.SSRTest do
   import Phoenix.ConnTest
 
   alias Ligretthol.GameServer
+  alias Ligretthol.GameState
   alias Ligretthol.GameSupervisor
 
   @endpoint LigrettholWeb.Endpoint
@@ -59,5 +60,37 @@ defmodule LigrettholWeb.Hologram.SSRTest do
     conn = get(build_conn(), "/game/#{game_id}/unknown-player")
 
     assert redirected_to(conn) == "/game/#{game_id}"
+  end
+
+  test "GET /game/:id during a round shows the game read-only to the spectator" do
+    unless Process.whereis(Hologram.PubSub) do
+      start_supervised!({Phoenix.PubSub, name: Hologram.PubSub})
+    end
+
+    {:ok, game_id} = GameSupervisor.create_game(Ligretthol.UUID.uuid4())
+    {:ok, _game, _alice} = GameServer.add_player(game_id, "alice")
+    {:ok, _game, _bob} = GameServer.add_player(game_id, "bob")
+    :ok = GameServer.start_game(game_id)
+
+    # Wait for the countdown to end and the round to start.
+    :ok = Phoenix.PubSub.subscribe(Hologram.PubSub, "hologram:channel:game:#{game_id}")
+
+    assert_receive {:broadcast_action, {:game, ^game_id}, :game_updated, %{game: playing}, []},
+                   8_000
+
+    assert GameState.state(playing) == :round_playing
+
+    conn = get(build_conn(), "/game/#{game_id}")
+    body = html_response(conn, 200)
+
+    # The spectator sees the board: players in the sidebar, empty stacks.
+    assert body =~ "Mode Spectateur"
+    assert body =~ "alice"
+    assert body =~ "bob"
+    assert body =~ "Vide"
+
+    # ...but cannot act: no join form, no start button once the game started.
+    refute body =~ "Rejoindre la partie"
+    refute body =~ "Démarrez le jeu"
   end
 end

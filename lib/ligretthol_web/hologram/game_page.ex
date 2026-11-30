@@ -1,10 +1,13 @@
 defmodule LigrettholWeb.Hologram.GamePage do
   @moduledoc """
-  Salle d'attente : liste des joueurs, lien d'invitation, join et countdown.
+  Salle d'attente / vue spectateur : liste des joueurs, lien d'invitation,
+  join et countdown.
 
-  Les états de jeu :joining et :round_pending sont pleinement gérés ici.
-  Les états :round_playing / :round_over / :over affichent une vue spectateur
-  minimale, remplacée par la vraie page joueur (PlayerPage) pour les joueurs.
+  En mode spectateur, la partie est visible en lecture seule : le plateau
+  (Board) pendant :round_playing, le récapitulatif (ScoreTable) pendant
+  :round_over et :over. Aucune action de jeu n'est exposée ici (pas de
+  commandes de play, pas de raccourcis clavier, aucune carte cliquable) et
+  rejoindre n'est possible qu'en :joining. Les joueurs jouent sur PlayerPage.
   """
 
   use Hologram.Page
@@ -14,9 +17,11 @@ defmodule LigrettholWeb.Hologram.GamePage do
   alias Ligretthol.GameServer
   alias Ligretthol.GameState
   alias LigrettholWeb.Hologram.BoardLogic
+  alias LigrettholWeb.Hologram.Components.Board
   alias LigrettholWeb.Hologram.Components.Countdown
   alias LigrettholWeb.Hologram.Components.InviteLink
   alias LigrettholWeb.Hologram.Components.PlayerSlots
+  alias LigrettholWeb.Hologram.Components.ScoreTable
 
   route "/game/:game_id"
 
@@ -41,6 +46,7 @@ defmodule LigrettholWeb.Hologram.GamePage do
         |> put_state(:revision, GameServer.get_revision(game_id))
         |> put_state(:countdown, nil)
         |> put_state(:countdown_progress, nil)
+        |> put_state(:slot_animations, %{})
         |> put_state(:error, nil)
         |> put_state(:invite_url, BoardLogic.invite_url(game_id))
         |> put_state(:game_id_short, String.slice(game_id, 0, 8))
@@ -123,43 +129,30 @@ defmodule LigrettholWeb.Hologram.GamePage do
         {/if}
 
         {%if @game_state == :round_playing}
-          <div class="flex flex-col items-center justify-center h-full">
-            <div class="text-2xl font-medium text-gray-200 mb-4">La manche est en cours</div>
-            <div class="flex flex-wrap gap-3 justify-center">
-              {%for player <- @players_full}
-                <div class="bg-blue-900 border border-blue-700 rounded-lg px-4 py-2 font-medium text-blue-200">
-                  {player.pseudo}
-                </div>
-              {/for}
-            </div>
-          </div>
+          <!-- Lecture seule : aucun current_player passé, la zone d'actions reste cachée -->
+          <Board
+            stacks_data={@stacks_data}
+            series_count={@series_count}
+            other_players_data={@other_players_data}
+            slot_animations={@slot_animations}
+          />
         {/if}
 
         {%if @game_state == :round_over}
-          <div class="flex flex-col items-center justify-center h-full">
-            <div class="text-3xl font-bold text-green-400 mb-6">Manche terminée !</div>
-            <div class="flex flex-wrap gap-3 justify-center">
-              {%for player <- @players_full}
-                <div class="bg-blue-900 border border-blue-700 rounded-lg px-4 py-2 font-medium text-blue-200">
-                  {player.pseudo}
-                </div>
-              {/for}
-            </div>
+          <div class="p-6">
+            <div class="text-3xl font-bold text-green-400 text-center mb-6">Manche terminée !</div>
+            <ScoreTable match_stats={@match_stats} players_full={@players_full} />
           </div>
         {/if}
 
         {%if @game_state == :over}
-          <div class="flex flex-col items-center justify-center h-full">
-            <div class="bg-green-600 text-white font-bold py-3 px-6 rounded-lg mb-6">
-              Partie terminée !!
+          <div class="p-6">
+            <div class="text-center mb-6">
+              <div class="inline-block bg-green-600 text-white font-bold py-3 px-6 rounded-lg">
+                Partie terminée !!
+              </div>
             </div>
-            <div class="flex flex-wrap gap-3 justify-center">
-              {%for player <- @players_full}
-                <div class="bg-blue-900 border border-blue-700 rounded-lg px-4 py-2 font-medium text-blue-200">
-                  {player.pseudo}
-                </div>
-              {/for}
-            </div>
+            <ScoreTable match_stats={@match_stats} players_full={@players_full} />
           </div>
         {/if}
       </div>
@@ -170,10 +163,25 @@ defmodule LigrettholWeb.Hologram.GamePage do
   # Broadcast-driven actions (client side)
 
   def action(:game_updated, params, component) do
-    component
-    |> put_state(:game, params.game)
-    |> put_state(:revision, params[:revision] || Map.get(component.state, :revision))
-    |> put_view_state(params.game)
+    animations =
+      BoardLogic.detect_slot_changes(Map.get(component.state, :game), params.game, nil)
+
+    component =
+      component
+      |> put_state(:game, params.game)
+      |> put_state(:revision, params[:revision] || Map.get(component.state, :revision))
+      |> put_state(:slot_animations, animations)
+      |> put_view_state(params.game)
+
+    if map_size(animations) > 0 do
+      put_action(component, name: :clear_animations, delay: 700)
+    else
+      component
+    end
+  end
+
+  def action(:clear_animations, _params, component) do
+    put_state(component, :slot_animations, %{})
   end
 
   def action(:countdown, params, component) do
@@ -267,6 +275,16 @@ defmodule LigrettholWeb.Hologram.GamePage do
   end
 
   defp join_game(params, server) do
+    # A spectator can watch but not act: joining is only possible while the
+    # game is still in the lobby, never once a round has started.
+    if GameState.state(GameServer.get_game(params.game_id)) != :joining do
+      put_action(server, :join_failed, reason: "La partie a déjà commencé")
+    else
+      join_lobby(params, server)
+    end
+  end
+
+  defp join_lobby(params, server) do
     case GameServer.add_player(params.game_id, params.pseudo) do
       {:ok, _updated_game, player} ->
         put_action(server, :join_succeeded, player_id: player.id)
@@ -282,6 +300,9 @@ defmodule LigrettholWeb.Hologram.GamePage do
     end
   end
 
+  # The spectator view is derived with a nil player_id: no current player,
+  # so the board's action zone never renders. Decks come from the sanitized
+  # public game, so hidden cards never reach this page.
   defp put_view_state(component, game) do
     view = BoardLogic.view_data(game, nil)
 
@@ -290,6 +311,10 @@ defmodule LigrettholWeb.Hologram.GamePage do
     |> put_state(:players_full, view.players_full)
     |> put_state(:player_count, view.player_count)
     |> put_state(:slots, view.slots)
+    |> put_state(:series_count, view.series_count)
+    |> put_state(:stacks_data, view.stacks_data)
+    |> put_state(:match_stats, view.match_stats)
+    |> put_state(:other_players_data, view.other_players_data)
   end
 
   defp put_not_found_state(component, game_id) do
