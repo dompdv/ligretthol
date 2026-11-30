@@ -1,0 +1,253 @@
+defmodule Crapetto3.GameServer do
+  @moduledoc """
+  GenServer that manages a single game_state instance.
+  """
+
+  # use restart: :transient to keep the DynamicSupervisor from restarting the process in the case of a normal exit
+  use GenServer, restart: :transient
+  alias Crapetto3.GameState
+  require Logger
+
+  defstruct [:game_state, :round_countdown]
+
+  @timeout :timer.hours(1)
+  @inactivity_check_interval :timer.minutes(1)
+  @inactivity_timeout :timer.minutes(20)
+  @round_countdown 3
+
+  # Client API
+
+  def start_link(game_id) do
+    GenServer.start_link(__MODULE__, game_id, name: via_tuple(game_id))
+  end
+
+  def game_exists?(game_id) do
+    case Registry.lookup(Crapetto3.GameRegistry, game_id) do
+      [{_pid, _}] -> true
+      [] -> false
+    end
+  end
+
+  def get_game(game_id), do: GenServer.call(via_tuple(game_id), :get_game)
+
+  def round_countdown(game_id), do: GenServer.call(via_tuple(game_id), :round_countdown)
+
+  # Delegated changing state functions
+
+  @delegated_functions [
+    :add_player,
+    :play_ligretto,
+    :play_serie,
+    :show_three,
+    :play_displayed,
+    :switch_stuck_player
+  ]
+
+  def add_player(game_id, pseudo), do: call_delegated_function(game_id, :add_player, [pseudo])
+
+  def play_ligretto(game_id, player_id),
+    do: call_delegated_function(game_id, :play_ligretto, [player_id])
+
+  def play_serie(game_id, player_id, location),
+    do: call_delegated_function(game_id, :play_serie, [player_id, location])
+
+  def show_three(game_id, player_id),
+    do: call_delegated_function(game_id, :show_three, [player_id])
+
+  def play_displayed(game_id, player_id),
+    do: call_delegated_function(game_id, :play_displayed, [player_id])
+
+  def switch_stuck_player(game_id, player_id),
+    do: call_delegated_function(game_id, :switch_stuck_player, [player_id])
+
+  def start_game(game_id), do: GenServer.call(via_tuple(game_id), :start_game)
+  def start_another_round(game_id), do: GenServer.call(via_tuple(game_id), :start_another_round)
+
+  # list of players
+  defdelegate players(game_state), to: GameState
+  # number of players
+  defdelegate player_count(game_state), to: GameState
+  # Can add another player ?
+  defdelegate has_room?(game_state), to: GameState
+  # Overall state of the game (:joining,...)
+  defdelegate state(game_state), to: GameState
+  # Match stats
+  defdelegate match_stats(game_state), to: GameState
+  # Can start ?
+  def can_start?(game_state), do: player_count(game_state) > 1
+
+  # Last event date
+  defdelegate last_event(game_state), to: GameState
+  # Stacks
+  defdelegate stacks(game_state), to: GameState
+  # Player decks
+  defdelegate players_decks(game_state), to: GameState
+  # Number of series
+  defdelegate series(game_state), to: GameState
+  # Stuck players
+  defdelegate stuck_players(game_state), to: GameState
+  # Players full (with details)
+  defdelegate players_full(game_state), to: GameState
+  # Get player deck
+  defdelegate get_player_deck(game_state, player_id), to: GameState
+  # Check if player is stuck
+  defdelegate player_stuck?(game_state, player_id), to: GameState
+  # Rounds history
+  defdelegate rounds_history(game_state), to: GameState
+  # Can start ?
+
+  # Server callbacks
+
+  @impl true
+  def init(game_id) do
+    schedule_inactivity_check()
+    state = %__MODULE__{game_state: GameState.new(game_id)}
+    broadcast(state)
+    {:ok, state, @timeout}
+  end
+
+  #### Handle Call
+  @impl true
+  # Handle delegated functions
+  def handle_call(
+        {:delegated_function, function, parameters},
+        _from,
+        %__MODULE__{game_state: game_state} = state
+      ) do
+    case apply(GameState, function, [game_state | parameters]) do
+      # Case of error management
+      {:error, _} = error ->
+        {:reply, error, state, @timeout}
+
+      # Case of error management
+      {:ok, updated_game_state, _} = result ->
+        updated_state = %{state | game_state: updated_game_state}
+        broadcast(updated_state, {function, parameters})
+        {:reply, result, updated_state, @timeout}
+
+      {:ok, updated_game_state} = result ->
+        updated_state = %{state | game_state: updated_game_state}
+        broadcast(updated_state, {function, parameters})
+        {:reply, result, updated_state, @timeout}
+
+      # No error management, the function in GameState always return a %GameState{}
+      updated_game_state ->
+        updated_state = %{state | game_state: updated_game_state}
+        broadcast(updated_state, {function, parameters})
+        {:reply, updated_game_state, updated_state, @timeout}
+    end
+  end
+
+  def handle_call(:start_game, _from, %__MODULE__{game_state: game_state} = state) do
+    # Start the game
+    updated_game_state = GameState.start_game(game_state)
+    updated_state = %{state | game_state: updated_game_state, round_countdown: @round_countdown}
+    schedule_round_countdown()
+    # Broadcast the new countdown value and then the new game state
+    broadcast_countdown(state, @round_countdown)
+    broadcast(updated_state)
+
+    {:reply, :ok, updated_state, @timeout}
+  end
+
+  def handle_call(:start_another_round, _from, %__MODULE__{game_state: game_state} = state) do
+    # Start the game
+    updated_game_state = GameState.start_another_round(game_state)
+    updated_state = %{state | game_state: updated_game_state, round_countdown: @round_countdown}
+    schedule_round_countdown()
+    # Broadcast the new countdown value and then the new game state
+    broadcast_countdown(state, @round_countdown)
+    broadcast(updated_state)
+
+    {:reply, :ok, updated_state, @timeout}
+  end
+
+  def handle_call(:get_game, _from, %__MODULE__{game_state: game_state} = state) do
+    {:reply, game_state, state, @timeout}
+  end
+
+  def handle_call(:round_countdown, _from, %__MODULE__{round_countdown: round_countdown} = state) do
+    {:reply, round_countdown, state, @timeout}
+  end
+
+  def handle_call(:get_game_id, _from, %__MODULE__{game_state: game_state} = state) do
+    {:reply, game_state.id, state, @timeout}
+  end
+
+  @impl true
+  def handle_info(:timeout, state) do
+    {:stop, :normal, state}
+  end
+
+  def handle_info(:inactivity_check, %__MODULE__{game_state: game_state} = state) do
+    current_time = DateTime.utc_now()
+    time_since_last_event = DateTime.diff(current_time, game_state.last_event, :millisecond)
+
+    if time_since_last_event > @inactivity_timeout do
+      Logger.info("Ending game #{game_state.id} for inactivity")
+      {:stop, :normal, state}
+    else
+      schedule_inactivity_check()
+      {:noreply, state, @timeout}
+    end
+  end
+
+  def handle_info(
+        :round_countdown,
+        %__MODULE__{game_state: game_state, round_countdown: countdown} = state
+      ) do
+    new_countdown = countdown - 1
+
+    if new_countdown > 0 do
+      broadcast_countdown(state, new_countdown)
+      schedule_round_countdown()
+      {:noreply, %{state | round_countdown: new_countdown}, @timeout}
+    else
+      updated_state = %{state | game_state: GameState.start_new_round(game_state)}
+      broadcast(updated_state)
+      {:noreply, updated_state, @timeout}
+    end
+  end
+
+  def handle_info(_msg, state) do
+    Logger.info("handle_info catchall")
+    {:noreply, state}
+  end
+
+  # Private functions
+  defp via_tuple(game_id) do
+    {:via, Registry, {Crapetto3.GameRegistry, game_id}}
+  end
+
+  defp schedule_inactivity_check do
+    Process.send_after(self(), :inactivity_check, @inactivity_check_interval)
+  end
+
+  defp schedule_round_countdown do
+    Process.send_after(self(), :round_countdown, 1000)
+  end
+
+  defp call_delegated_function(game_id, function, parameters)
+       when function in @delegated_functions do
+    GenServer.call(via_tuple(game_id), {:delegated_function, function, parameters})
+  end
+
+  ## Broadcast utility functions
+  defp broadcast_countdown(%__MODULE__{game_state: game_state}, countdown) do
+    Phoenix.PubSub.broadcast(
+      Crapetto3.PubSub,
+      "game:#{game_state.id}",
+      {:countdown, countdown}
+    )
+  end
+
+  def broadcast(state), do: broadcast(state, nil)
+
+  def broadcast(%__MODULE__{game_state: game_state}, _message) do
+    Phoenix.PubSub.broadcast(
+      Crapetto3.PubSub,
+      "game:#{game_state.id}",
+      {:game_updated, game_state}
+    )
+  end
+end
