@@ -10,7 +10,7 @@ defmodule Ligretthol.MixProject do
       start_permanent: Mix.env() == :prod,
       aliases: aliases(),
       deps: deps(),
-      compilers: [:phoenix_live_view] ++ Mix.compilers(),
+      compilers: Mix.compilers() ++ [:hologram],
       listeners: [Phoenix.CodeReloader],
       usage_rules: usage_rules()
     ]
@@ -19,7 +19,7 @@ defmodule Ligretthol.MixProject do
   defp usage_rules do
     [
       file: "AGENTS.md",
-      usage_rules: [{:phoenix, except: ["ecto"]}, :elixir, :otp]
+      usage_rules: [{:phoenix, except: ["ecto", "liveview"]}, :elixir, :otp, :hologram]
     ]
   end
 
@@ -43,10 +43,7 @@ defmodule Ligretthol.MixProject do
   defp deps do
     [
       {:phoenix, "~> 1.8.17"},
-      {:phoenix_html, "~> 4.4.0"},
-      {:phoenix_live_view, "~> 1.2.15"},
-      {:phoenix_live_dashboard, "~> 0.9.1"},
-      {:esbuild, "~> 0.10.1", runtime: Mix.env() == :dev},
+      {:hologram, "~> 0.12.11"},
       {:tailwind, "~> 0.5.2", runtime: Mix.env() == :dev},
       {:heroicons,
        github: "tailwindlabs/heroicons",
@@ -75,11 +72,10 @@ defmodule Ligretthol.MixProject do
   defp aliases do
     [
       setup: ["deps.get", "assets.setup", "assets.build"],
-      "assets.setup": ["tailwind.install --if-missing", "esbuild.install --if-missing"],
-      "assets.build": ["tailwind ligretthol", "esbuild ligretthol"],
+      "assets.setup": ["tailwind.install --if-missing"],
+      "assets.build": ["tailwind ligretthol"],
       "assets.deploy": [
         "tailwind ligretthol --minify",
-        "esbuild ligretthol --minify",
         "phx.digest"
       ]
     ]

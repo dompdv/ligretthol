@@ -1,0 +1,290 @@
+defmodule LigrettholWeb.Hologram.GamePage do
+  @moduledoc """
+  Salle d'attente : liste des joueurs, lien d'invitation, join et countdown.
+
+  Les états de jeu :joining et :round_pending sont pleinement gérés ici.
+  Les états :round_playing / :round_over / :over affichent une vue spectateur
+  minimale, remplacée par la vraie page joueur (PlayerPage) pour les joueurs.
+  """
+
+  use Hologram.Page
+
+  @refresh_interval :timer.seconds(10)
+
+  alias Ligretthol.GameServer
+  alias LigrettholWeb.Hologram.BoardLogic
+  alias LigrettholWeb.Hologram.Components.Countdown
+  alias LigrettholWeb.Hologram.Components.InviteLink
+  alias LigrettholWeb.Hologram.Components.PlayerSlots
+
+  route "/game/:game_id"
+
+  param :game_id, :string
+
+  layout LigrettholWeb.Hologram.MainLayout
+
+  # Gate: a game that does not exist never renders - the visitor is sent back
+  # to the home page. Middleware is the only way to answer a page request
+  # without rendering (a put_redirect in init/3 is ignored at render time).
+  middleware :ensure_game_exists
+
+  def init(%{game_id: game_id} = _params, component, server) do
+    if GameServer.game_exists?(game_id) do
+      game = GameServer.get_game(game_id)
+
+      component =
+        component
+        |> put_view_state(game)
+        |> put_state(:countdown, nil)
+        |> put_state(:countdown_progress, nil)
+        |> put_state(:error, nil)
+        |> put_state(:invite_url, BoardLogic.invite_url(game_id))
+        |> put_state(:game_id_short, String.slice(game_id, 0, 8))
+        |> put_action(name: :tick, delay: @refresh_interval)
+
+      {component, put_subscription(server, {:game, game_id})}
+    else
+      # Defensive: the ensure_game_exists middleware normally redirects before
+      # init runs. Only the header renders - the game-state branches stay closed.
+      put_not_found_state(component, game_id)
+    end
+  end
+
+  def template do
+    ~HOLO"""
+    <div class="min-h-screen bg-gray-900 text-white">
+      <div class="fixed top-0 left-0 right-0 z-50 bg-gray-800 border-b border-gray-700">
+        <div class="flex items-center justify-between px-6 py-3">
+          <Hologram.UI.Link to={LigrettholWeb.Hologram.HomePage} class="text-blue-400 text-xl font-bold hover:text-blue-300">
+            Ligretthol
+          </Hologram.UI.Link>
+          <div class="flex items-center gap-6">
+            <div class="text-lg font-medium text-orange-400">
+              Mode Spectateur - Jeu {@game_id_short}
+            </div>
+            <InviteLink cid="invite-link" invite_url={@invite_url} />
+          </div>
+        </div>
+      </div>
+
+      <div class="pt-16 h-screen">
+        {%if @game_state == :joining}
+          <div class="flex flex-col items-center justify-center h-full">
+            <PlayerSlots slots={@slots} />
+
+            {%if @player_count < 4}
+              <div class="mt-8">
+                <form
+                  $submit.once="join_submitted"
+                  id="join-form"
+                  class="max-w-md mx-auto px-4 space-y-4 bg-gray-800 p-6 rounded-lg border border-gray-600"
+                >
+                  <input
+                    id="pseudo-input"
+                    name="pseudo"
+                    placeholder="Entrez votre pseudo"
+                    required
+                    class="w-full bg-gray-700 border-gray-600 text-white placeholder-gray-400 rounded-lg px-4 py-2"
+                  />
+                  <button
+                    type="submit"
+                    id="join-button"
+                    class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded-lg"
+                  >
+                    Rejoindre la partie
+                  </button>
+                </form>
+              </div>
+            {%else}
+              <div class="mt-8 text-center">
+                <div class="bg-orange-800 text-orange-200 px-6 py-4 rounded-lg border border-orange-700">
+                  <div class="text-lg font-medium">Partie complète</div>
+                  <div class="text-sm mt-1">Aucune place disponible pour rejoindre cette partie</div>
+                </div>
+              </div>
+            {/if}
+
+            {%if @error}
+              <div id="join-error" class="mt-4 bg-red-800 text-red-200 px-6 py-4 rounded-lg border border-red-700">
+                {@error}
+              </div>
+            {/if}
+          </div>
+        {/if}
+
+        {%if @game_state == :round_pending and @countdown}
+          <div class="flex items-center justify-center h-full">
+            <Countdown countdown={@countdown} progress={@countdown_progress} />
+          </div>
+        {/if}
+
+        {%if @game_state == :round_playing}
+          <div class="flex flex-col items-center justify-center h-full">
+            <div class="text-2xl font-medium text-gray-200 mb-4">La manche est en cours</div>
+            <div class="flex flex-wrap gap-3 justify-center">
+              {%for player <- @players_full}
+                <div class="bg-blue-900 border border-blue-700 rounded-lg px-4 py-2 font-medium text-blue-200">
+                  {player.pseudo}
+                </div>
+              {/for}
+            </div>
+          </div>
+        {/if}
+
+        {%if @game_state == :round_over}
+          <div class="flex flex-col items-center justify-center h-full">
+            <div class="text-3xl font-bold text-green-400 mb-6">Manche terminée !</div>
+            <div class="flex flex-wrap gap-3 justify-center">
+              {%for player <- @players_full}
+                <div class="bg-blue-900 border border-blue-700 rounded-lg px-4 py-2 font-medium text-blue-200">
+                  {player.pseudo}
+                </div>
+              {/for}
+            </div>
+          </div>
+        {/if}
+
+        {%if @game_state == :over}
+          <div class="flex flex-col items-center justify-center h-full">
+            <div class="bg-green-600 text-white font-bold py-3 px-6 rounded-lg mb-6">
+              Partie terminée !!
+            </div>
+            <div class="flex flex-wrap gap-3 justify-center">
+              {%for player <- @players_full}
+                <div class="bg-blue-900 border border-blue-700 rounded-lg px-4 py-2 font-medium text-blue-200">
+                  {player.pseudo}
+                </div>
+              {/for}
+            </div>
+          </div>
+        {/if}
+      </div>
+    </div>
+    """
+  end
+
+  # Broadcast-driven actions (client side)
+
+  def action(:game_updated, params, component) do
+    put_view_state(component, params.game)
+  end
+
+  def action(:countdown, params, component) do
+    start = params.start
+    value = params.value
+
+    # 0% at the start of the countdown, 100% on its last second
+    progress = if start > 1, do: div((start - value) * 100, start - 1), else: 100
+
+    component
+    |> put_state(:countdown, value)
+    |> put_state(:countdown_progress, progress)
+  end
+
+  # Refresh loop: realtime delivery is at-most-once, so a missed broadcast
+  # (SSE gap, laptop sleep) would otherwise leave the lobby stale until the
+  # next event. The tick re-syncs from the authoritative GameServer.
+  def action(:tick, _params, component) do
+    component
+    |> put_command(:refresh_state, game_id: component.props.game_id)
+    |> put_action(name: :tick, delay: @refresh_interval)
+  end
+
+  # Join flow
+
+  def action(:join_submitted, params, component) do
+    put_command(component, :join_game,
+      game_id: component.props.game_id,
+      pseudo: params.event.pseudo
+    )
+  end
+
+  def action(:join_succeeded, params, component) do
+    put_page(component, LigrettholWeb.Hologram.PlayerPage,
+      game_id: component.props.game_id,
+      player_id: params.player_id
+    )
+  end
+
+  def action(:join_failed, params, component) do
+    put_state(component, :error, params.reason)
+  end
+
+  def action(:game_not_found, _params, component) do
+    put_page(component, LigrettholWeb.Hologram.HomePage)
+  end
+
+  # Server side
+
+  def ensure_game_exists(server, _opts) do
+    case game_id_from_path(server.path) do
+      nil ->
+        server
+
+      game_id ->
+        if GameServer.game_exists?(game_id) do
+          server
+        else
+          put_redirect(server, LigrettholWeb.Hologram.HomePage)
+        end
+    end
+  end
+
+  def command(:join_game, params, server) do
+    if GameServer.game_exists?(params.game_id) do
+      join_game(params, server)
+    else
+      put_action(server, :join_failed, reason: "Jeu non trouvé")
+    end
+  end
+
+  def command(:refresh_state, params, server) do
+    if GameServer.game_exists?(params.game_id) do
+      put_action(server, :game_updated, game: GameServer.get_game(params.game_id))
+    else
+      put_action(server, :game_not_found)
+    end
+  end
+
+  defp join_game(params, server) do
+    case GameServer.add_player(params.game_id, params.pseudo) do
+      {:ok, _updated_game, player} ->
+        put_action(server, :join_succeeded, player_id: player.id)
+
+      {:error, :pseudo_taken} ->
+        put_action(server, :join_failed, reason: "Ce pseudo est déjà pris")
+
+      {:error, :game_full} ->
+        put_action(server, :join_failed, reason: "Le jeu est complet")
+
+      {:error, _reason} ->
+        put_action(server, :join_failed, reason: "Erreur lors de l'ajout du joueur")
+    end
+  end
+
+  defp put_view_state(component, game) do
+    view = BoardLogic.view_data(game, nil)
+
+    component
+    |> put_state(:game_state, view.game_state)
+    |> put_state(:players_full, view.players_full)
+    |> put_state(:player_count, view.player_count)
+    |> put_state(:slots, view.slots)
+  end
+
+  defp put_not_found_state(component, game_id) do
+    component
+    |> put_state(:game_state, :not_found)
+    |> put_state(:invite_url, BoardLogic.invite_url(game_id))
+    |> put_state(:game_id_short, String.slice(game_id, 0, 8))
+  end
+
+  defp game_id_from_path(path) when is_binary(path) do
+    case String.split(path, "/", trim: true) do
+      ["game", game_id] -> game_id
+      _ -> nil
+    end
+  end
+
+  defp game_id_from_path(_path), do: nil
+end

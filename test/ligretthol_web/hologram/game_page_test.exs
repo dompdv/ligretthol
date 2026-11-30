@@ -1,0 +1,86 @@
+defmodule LigrettholWeb.Hologram.GamePageTest do
+  @moduledoc """
+  Server-side tests of the Hologram game (waiting room) page.
+  """
+
+  use ExUnit.Case, async: true
+
+  alias Ligretthol.GameServer
+  alias Ligretthol.GameSupervisor
+  alias LigrettholWeb.Hologram.GamePage
+
+  setup do
+    {:ok, game_id} = GameSupervisor.create_game(Ligretthol.UUID.uuid4())
+    %{game_id: game_id}
+  end
+
+  test "init/3 on an existing game sets up lobby state and subscription", %{game_id: game_id} do
+    {component, server} =
+      GamePage.init(%{game_id: game_id}, %Hologram.Component{}, %Hologram.Server{cid: "page"})
+
+    assert component.state.game_state == :joining
+    assert component.state.player_count == 0
+    assert length(component.state.slots) == 4
+    assert Enum.all?(component.state.slots, &is_nil/1)
+    assert component.state.game_id_short == String.slice(game_id, 0, 8)
+    assert String.ends_with?(component.state.invite_url, "/game/" <> game_id)
+    assert server.subscriptions == [{{:game, game_id}, "page"}]
+  end
+
+  test "init/3 on an unknown game falls back to a :not_found state" do
+    component = GamePage.init(%{game_id: "unknown"}, %Hologram.Component{}, %Hologram.Server{})
+
+    assert component.state.game_state == :not_found
+  end
+
+  test "command :join_game adds the player and queues :join_succeeded", %{game_id: game_id} do
+    server =
+      GamePage.command(:join_game, %{game_id: game_id, pseudo: "bob"}, %Hologram.Server{})
+
+    assert %{name: :join_succeeded, params: %{player_id: player_id}} = server.next_action
+    assert is_binary(player_id)
+
+    game = GameServer.get_game(game_id)
+    assert [%{pseudo: "bob"}] = GameServer.players_full(game)
+  end
+
+  test "command :join_game with a taken pseudo queues :join_failed", %{game_id: game_id} do
+    GamePage.command(:join_game, %{game_id: game_id, pseudo: "bob"}, %Hologram.Server{})
+
+    server =
+      GamePage.command(:join_game, %{game_id: game_id, pseudo: "bob"}, %Hologram.Server{})
+
+    assert %{name: :join_failed, params: %{reason: "Ce pseudo est déjà pris"}} =
+             server.next_action
+  end
+
+  test "command :join_game on a full game queues :join_failed", %{game_id: game_id} do
+    for i <- 1..4, do: GameServer.add_player(game_id, "player-#{i}")
+
+    server = GamePage.command(:join_game, %{game_id: game_id, pseudo: "bob"}, %Hologram.Server{})
+
+    assert %{name: :join_failed, params: %{reason: "Le jeu est complet"}} = server.next_action
+  end
+
+  test "command :join_game on a dead game queues :join_failed instead of crashing" do
+    server =
+      GamePage.command(:join_game, %{game_id: "dead-game", pseudo: "bob"}, %Hologram.Server{})
+
+    assert %{name: :join_failed, params: %{reason: "Jeu non trouvé"}} = server.next_action
+  end
+
+  test "command :refresh_state re-derives the lobby state from the game", %{game_id: game_id} do
+    GameServer.add_player(game_id, "alice")
+
+    server = GamePage.command(:refresh_state, %{game_id: game_id}, %Hologram.Server{})
+
+    assert %{name: :game_updated, params: %{game: game}} = server.next_action
+    assert [%{pseudo: "alice"}] = GameServer.players_full(game)
+  end
+
+  test "command :refresh_state on a dead game queues :game_not_found" do
+    server = GamePage.command(:refresh_state, %{game_id: "dead-game"}, %Hologram.Server{})
+
+    assert %{name: :game_not_found, params: %{}} = server.next_action
+  end
+end

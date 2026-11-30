@@ -1,43 +1,30 @@
-defmodule LigrettholWeb.HomeLive do
+defmodule LigrettholWeb.Hologram.HomePage do
   @moduledoc """
-  Home page LiveView - displays a button to create a new game.
+  Home page - displays a button to create a new game.
   """
 
-  use LigrettholWeb, :live_view
+  use Hologram.Page
+
   alias Ligretthol.GameSupervisor
 
-  @impl true
-  def mount(_params, _session, socket) do
-    {:ok, socket}
+  route "/"
+
+  layout LigrettholWeb.Hologram.MainLayout
+
+  def init(_params, component, _server) do
+    put_state(component, :error, nil)
   end
 
-  @impl true
-  def handle_event("create_game", _params, socket) do
-    id = Ligretthol.UUID.uuid4()
-
-    case GameSupervisor.create_game(id) do
-      {:ok, id} ->
-        {:noreply, push_navigate(socket, to: ~p"/game/#{id}")}
-
-      {:error, _reason} ->
-        {:noreply, put_flash(socket, :error, "Erreur lors de la création du jeu")}
-    end
-  end
-
-  @impl true
-  def render(assigns) do
-    ~H"""
+  def template do
+    ~HOLO"""
     <div class="min-h-screen bg-gray-900 text-white">
-      <!-- Header -->
       <div class="bg-gray-800 border-b border-gray-700">
         <div class="max-w-4xl mx-auto px-6 py-4">
           <h1 class="text-3xl font-bold text-blue-400">Ligretthol</h1>
         </div>
       </div>
 
-      <!-- Main content -->
       <div class="max-w-4xl mx-auto px-6 py-12">
-        <!-- Hero section -->
         <div class="text-center mb-16">
           <h2 class="text-5xl font-bold text-white mb-6">
             Le jeu de cartes le plus <span class="text-red-400">rapide</span>
@@ -49,20 +36,21 @@ defmodule LigrettholWeb.HomeLive do
             Réflexes et vitesse sont vos meilleurs atouts.
           </p>
 
-          <!-- CTA Button -->
+          {%if @error}
+            <div id="create-error" class="max-w-md mx-auto mb-8 bg-red-800 text-red-200 px-6 py-4 rounded-lg border border-red-700">
+              {@error}
+            </div>
+          {/if}
+
           <button
-            phx-click="create_game"
+            $click="create_game"
             class="group relative bg-gradient-to-r from-green-600 to-blue-600 hover:from-green-700 hover:to-blue-700 text-white font-bold py-4 px-12 text-xl rounded-lg transition-all duration-300 transform hover:scale-105 shadow-lg hover:shadow-xl"
           >
             <span class="relative z-10">🚀 Démarrer une partie</span>
-            <div class="absolute inset-0 bg-gradient-to-r from-green-500 to-blue-500 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-            </div>
           </button>
         </div>
 
-        <!-- Game explanation -->
         <div class="grid md:grid-cols-2 gap-12 mb-16">
-          <!-- How to play -->
           <div class="bg-gray-800 p-8 rounded-lg border border-gray-700">
             <h3 class="text-2xl font-bold text-blue-400 mb-6 flex items-center">
               <span class="mr-3">🎯</span>Comment jouer
@@ -101,7 +89,6 @@ defmodule LigrettholWeb.HomeLive do
             </ul>
           </div>
 
-          <!-- Game features -->
           <div class="bg-gray-800 p-8 rounded-lg border border-gray-700">
             <h3 class="text-2xl font-bold text-purple-400 mb-6 flex items-center">
               <span class="mr-3">⚡</span>Pourquoi c'est génial
@@ -129,7 +116,6 @@ defmodule LigrettholWeb.HomeLive do
           </div>
         </div>
 
-        <!-- Controls info -->
         <div class="bg-gray-800 p-8 rounded-lg border border-gray-700 mb-12">
           <h3 class="text-2xl font-bold text-orange-400 mb-6 flex items-center">
             <span class="mr-3">⌨️</span>Contrôles clavier
@@ -138,42 +124,26 @@ defmodule LigrettholWeb.HomeLive do
             <div>
               <h4 class="text-lg font-semibold text-gray-200 mb-3">Cartes Séries</h4>
               <div class="flex flex-wrap gap-2">
-                <span class="bg-green-700 text-green-100 px-3 py-1 rounded font-mono font-bold">
-                  A
-                </span>
-                <span class="bg-green-700 text-green-100 px-3 py-1 rounded font-mono font-bold">
-                  Z
-                </span>
-                <span class="bg-green-700 text-green-100 px-3 py-1 rounded font-mono font-bold">
-                  E
-                </span>
-                <span class="bg-green-700 text-green-100 px-3 py-1 rounded font-mono font-bold">
-                  R
-                </span>
-                <span class="bg-green-700 text-green-100 px-3 py-1 rounded font-mono font-bold">
-                  T
-                </span>
+                <span class="bg-green-700 text-green-100 px-3 py-1 rounded font-mono font-bold">A</span>
+                <span class="bg-green-700 text-green-100 px-3 py-1 rounded font-mono font-bold">Z</span>
+                <span class="bg-green-700 text-green-100 px-3 py-1 rounded font-mono font-bold">E</span>
+                <span class="bg-green-700 text-green-100 px-3 py-1 rounded font-mono font-bold">R</span>
+                <span class="bg-green-700 text-green-100 px-3 py-1 rounded font-mono font-bold">T</span>
               </div>
             </div>
             <div>
               <h4 class="text-lg font-semibold text-gray-200 mb-3">Actions</h4>
               <div class="space-y-2">
                 <div>
-                  <span class="bg-red-700 text-red-100 px-3 py-1 rounded font-mono font-bold mr-2">
-                    I
-                  </span>
+                  <span class="bg-red-700 text-red-100 px-3 py-1 rounded font-mono font-bold mr-2">I</span>
                   Jouer Ligretto
                 </div>
                 <div>
-                  <span class="bg-blue-700 text-blue-100 px-3 py-1 rounded font-mono font-bold mr-2">
-                    O
-                  </span>
+                  <span class="bg-blue-700 text-blue-100 px-3 py-1 rounded font-mono font-bold mr-2">O</span>
                   Jouer deck
                 </div>
                 <div>
-                  <span class="bg-purple-700 text-purple-100 px-3 py-1 rounded font-mono font-bold mr-2">
-                    P
-                  </span>
+                  <span class="bg-purple-700 text-purple-100 px-3 py-1 rounded font-mono font-bold mr-2">P</span>
                   Retourner 3 cartes
                 </div>
               </div>
@@ -183,5 +153,26 @@ defmodule LigrettholWeb.HomeLive do
       </div>
     </div>
     """
+  end
+
+  def action(:create_game, _params, component) do
+    put_command(component, :create_game)
+  end
+
+  def action(:game_created, params, component) do
+    put_page(component, LigrettholWeb.Hologram.GamePage, game_id: params.game_id)
+  end
+
+  def action(:create_failed, _params, component) do
+    put_state(component, :error, "Erreur lors de la création du jeu")
+  end
+
+  def command(:create_game, _params, server) do
+    id = Ligretthol.UUID.uuid4()
+
+    case GameSupervisor.create_game(id) do
+      {:ok, id} -> put_action(server, :game_created, game_id: id)
+      {:error, _reason} -> put_action(server, :create_failed)
+    end
   end
 end

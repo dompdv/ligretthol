@@ -30,8 +30,6 @@ defmodule Ligretthol.GameServer do
 
   def get_game(game_id), do: GenServer.call(via_tuple(game_id), :get_game)
 
-  def round_countdown(game_id), do: GenServer.call(via_tuple(game_id), :round_countdown)
-
   # Delegated changing state functions
 
   @delegated_functions [
@@ -166,10 +164,6 @@ defmodule Ligretthol.GameServer do
     {:reply, game_state, state, @timeout}
   end
 
-  def handle_call(:round_countdown, _from, %__MODULE__{round_countdown: round_countdown} = state) do
-    {:reply, round_countdown, state, @timeout}
-  end
-
   def handle_call(:get_game_id, _from, %__MODULE__{game_state: game_state} = state) do
     {:reply, game_state.id, state, @timeout}
   end
@@ -233,21 +227,28 @@ defmodule Ligretthol.GameServer do
   end
 
   ## Broadcast utility functions
+  # Game updates go to the Hologram realtime channel so connected pages update
+  # without a round trip. Hologram.Realtime is the "outside handlers" API,
+  # meant for GenServers like this one.
   defp broadcast_countdown(%__MODULE__{game_state: game_state}, countdown) do
-    Phoenix.PubSub.broadcast(
-      Ligretthol.PubSub,
-      "game:#{game_state.id}",
-      {:countdown, countdown}
+    hologram_broadcast({:game, game_state.id}, :countdown,
+      value: countdown,
+      start: @round_countdown
     )
   end
 
   def broadcast(state), do: broadcast(state, nil)
 
   def broadcast(%__MODULE__{game_state: game_state}, _message) do
-    Phoenix.PubSub.broadcast(
-      Ligretthol.PubSub,
-      "game:#{game_state.id}",
-      {:game_updated, game_state}
-    )
+    hologram_broadcast({:game, game_state.id}, :game_updated, game: game_state)
+  end
+
+  # Hologram is disabled in some environments (plain `mix phx.server` in dev,
+  # `mix test` without Hologram.Test.setup/0) and its PubSub only exists when
+  # the Hologram runtime is started. Emit only when it is actually there.
+  defp hologram_broadcast(channel, action, params) do
+    if Process.whereis(Hologram.PubSub) do
+      Hologram.Realtime.broadcast_action(channel, action, params)
+    end
   end
 end

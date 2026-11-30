@@ -15,7 +15,6 @@ config :ligretthol, LigrettholWeb.Endpoint,
   debug_errors: true,
   secret_key_base: "c9BeM6DIESmKULyhz5psNdXb9R1YVx3jDbdOW3ICE8onZi8lYp21y0oJmXEOAH2s",
   watchers: [
-    esbuild: {Esbuild, :install_and_run, [:ligretthol, ~w(--sourcemap=inline --watch)]},
     tailwind: {Tailwind, :install_and_run, [:ligretthol, ~w(--watch)]}
   ]
 
@@ -41,9 +40,6 @@ config :ligretthol, LigrettholWeb.Endpoint,
 # If desired, both `http:` and `https:` keys can be
 # configured to run both http and https servers on
 # different ports.
-
-# Enable dev routes for dashboard and mailbox
-config :ligretthol, dev_routes: true
 
 # Do not include metadata nor timestamps in development logs
 config :logger, :console, format: "[$level] $message\n"
