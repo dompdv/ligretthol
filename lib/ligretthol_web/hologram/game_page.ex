@@ -195,7 +195,7 @@ defmodule LigrettholWeb.Hologram.GamePage do
   def action(:join_submitted, params, component) do
     put_command(component, :join_game,
       game_id: component.props.game_id,
-      pseudo: params.event.pseudo
+      pseudo: params.event["pseudo"]
     )
   end
 

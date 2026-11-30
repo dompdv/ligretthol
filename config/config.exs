@@ -7,6 +7,11 @@
 # General application configuration
 import Config
 
+# Hologram only starts in :dev/:test when HOLOGRAM_START=1 is set (what `mix holo`
+# does). Set it here so Hologram is always enabled, for the compiler and the
+# runtime alike, without having to remember the variable.
+System.put_env("HOLOGRAM_START", "1")
+
 config :ligretthol,
   generators: [timestamp_type: :utc_datetime]
 
