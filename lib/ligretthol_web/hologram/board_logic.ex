@@ -163,6 +163,34 @@ defmodule LigrettholWeb.Hologram.BoardLogic do
     }
   end
 
+  @doc """
+  Compares two scenes and returns the set of slot keys that received a new
+  (or different) card: `slot_key => true`. Pure and client-safe, used to
+  flash the destination slots on every game update.
+  """
+  def flash_slots(nil, _new_scene), do: %{}
+
+  def flash_slots(old_scene, new_scene) do
+    old = Map.new(old_scene.cards, &{&1.slot_key, &1.id})
+
+    for card <- new_scene.cards, Map.get(old, card.slot_key) != card.id, into: %{} do
+      {card.slot_key, true}
+    end
+  end
+
+  @doc """
+  Marks the slots of `scene` whose key is in `flashes` with `flash: true`,
+  so `Components.Board` renders them with the `slot-flash` CSS animation.
+  """
+  def with_flashes(scene, flashes) do
+    slots =
+      Enum.map(scene.slots, fn slot ->
+        if Map.has_key?(flashes, slot.key), do: Map.put(slot, :flash, true), else: slot
+      end)
+
+    %{scene | slots: slots}
+  end
+
   defp central_grid_origin do
     grid_w = 4 * @card_w + 3 * @stack_gap
     grid_h = 4 * @card_h + 3 * @stack_gap

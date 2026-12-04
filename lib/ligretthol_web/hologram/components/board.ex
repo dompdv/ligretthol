@@ -96,7 +96,10 @@ defmodule LigrettholWeb.Hologram.Components.Board do
     """
   end
 
-  defp slot_class(slot), do: "slot slot-" <> kind_class(slot.kind)
+  defp slot_class(slot) do
+    base = "slot slot-" <> kind_class(slot.kind)
+    if slot[:flash], do: base <> " slot-flash", else: base
+  end
 
   defp kind_class(:stack), do: "stack"
   defp kind_class(:serie), do: "serie"

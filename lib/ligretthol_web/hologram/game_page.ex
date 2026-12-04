@@ -161,11 +161,25 @@ defmodule LigrettholWeb.Hologram.GamePage do
 
   def action(:game_updated, params, component) do
     new_scene = BoardLogic.svg_scene(params.game, nil)
+    flashes = BoardLogic.flash_slots(Map.get(component.state, :scene), new_scene)
 
-    component
-    |> put_state(:game, params.game)
-    |> put_state(:revision, params[:revision] || Map.get(component.state, :revision))
-    |> put_view_state(params.game, new_scene)
+    component =
+      component
+      |> put_state(:game, params.game)
+      |> put_state(:revision, params[:revision] || Map.get(component.state, :revision))
+      |> put_view_state(params.game, BoardLogic.with_flashes(new_scene, flashes))
+
+    if flashes == %{} do
+      component
+    else
+      put_action(component, :clear_flashes, delay: 700)
+    end
+  end
+
+  # Removes the destination-slot flash once its CSS animation has played.
+  def action(:clear_flashes, _params, component) do
+    game = Map.get(component.state, :game)
+    put_state(component, :scene, BoardLogic.svg_scene(game, nil))
   end
 
   def action(:countdown, params, component) do

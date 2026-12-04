@@ -174,6 +174,12 @@ defmodule LigrettholWeb.Hologram.PlayerPage do
   # was never changed, so there is nothing to roll back.
   def action(:play_rejected, _params, component), do: component
 
+  # Removes the destination-slot flash once its CSS animation has played.
+  def action(:clear_flashes, _params, component) do
+    game = Map.get(component.state, :game)
+    put_state(component, :scene, BoardLogic.svg_scene(game, component.props.player_id))
+  end
+
   def action(:countdown, params, component) do
     start = params.start
     value = params.value
@@ -341,12 +347,24 @@ defmodule LigrettholWeb.Hologram.PlayerPage do
     game = merge_my_deck(public_game, my_deck, player_id)
     new_scene = BoardLogic.svg_scene(game, player_id)
 
-    component
-    |> put_state(:public_game, public_game)
-    |> put_state(:my_deck, my_deck)
-    |> put_state(:game, game)
-    |> put_state(:revision, revision || Map.get(component.state, :revision))
-    |> put_view_state(game, player_id, new_scene)
+    # Slots that received a card flash once; the flying cards themselves are
+    # animated by the CSS transition on their transform.
+    flashes = BoardLogic.flash_slots(Map.get(component.state, :scene), new_scene)
+    scene = BoardLogic.with_flashes(new_scene, flashes)
+
+    component =
+      component
+      |> put_state(:public_game, public_game)
+      |> put_state(:my_deck, my_deck)
+      |> put_state(:game, game)
+      |> put_state(:revision, revision || Map.get(component.state, :revision))
+      |> put_view_state(game, player_id, scene)
+
+    if flashes == %{} do
+      component
+    else
+      put_action(component, :clear_flashes, delay: 700)
+    end
   end
 
   defp player_in_game?(game_id, player_id) do

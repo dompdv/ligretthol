@@ -14,6 +14,7 @@
 
 .board-svg .card {
   will-change: transform;
+  transition: transform 0.4s ease-in-out;
 }
 
 .board-svg .card-clickable {
@@ -43,6 +44,24 @@
 
 .slot {
   stroke-width: 2;
+}
+
+/* Flash on the destination slot when a card lands on it (restored from the
+   old animate-slot-flash keyframes, adapted to SVG stroke/fill). */
+.slot-flash {
+  animation: slot-flash 0.6s ease-in-out;
+}
+
+@keyframes slot-flash {
+  0% {
+    stroke: #fbbf24;
+    stroke-width: 5;
+    filter: drop-shadow(0 0 8px rgba(251, 191, 36, 0.9));
+  }
+  100% {
+    stroke-width: 2;
+    filter: drop-shadow(0 0 0 rgba(251, 191, 36, 0));
+  }
 }
 .slot-stack { fill: #1f2937; stroke: #4b5563; }
 .slot-serie { fill: #064e3b; stroke: #15803d; }
