@@ -87,11 +87,12 @@ defmodule Ligretthol.GameState do
 
   @doc """
   Returns a copy of the game with every player deck sanitized for public
-  broadcast: the hand is emptied and every card below the top of the
-  ligretto and displayed piles is replaced by `:hidden`. Series cards stay
-  (they are visible on the table) and pile lengths are preserved so view
-  diffs keep working. A player's real deck only ever travels on their
-  private `{:player, game_id, player_id}` channel.
+  broadcast: the hand and every card below the top of the ligretto and
+  displayed piles are replaced by `:hidden` placeholders, keeping every
+  pile's length so the client can render a stable card list (one entry per
+  card, never resized mid-round). Series cards stay (they are face-up on
+  the table). A player's real deck only ever travels on their private
+  `{:player, game_id, player_id}` channel.
   """
   def public_game(%__MODULE__{} = game_state) do
     decks =
@@ -102,9 +103,9 @@ defmodule Ligretthol.GameState do
     %__MODULE__{game_state | players_decks: decks}
   end
 
-  defp public_deck(%{deck: _deck, ligretto: ligretto, displayed: displayed, series: series}) do
+  defp public_deck(%{deck: deck, ligretto: ligretto, displayed: displayed, series: series}) do
     %{
-      deck: [],
+      deck: List.duplicate(:hidden, length(deck)),
       ligretto: mask_below_top(ligretto),
       displayed: mask_below_top(displayed),
       series: series

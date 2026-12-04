@@ -59,7 +59,7 @@ defmodule Ligretthol.GameServerBroadcastTest do
                     %{game: public, revision: 7}, []}
 
     public_deck = GameState.get_player_deck(public, alice.id)
-    assert public_deck.deck == []
+    assert Enum.all?(public_deck.deck, &(&1 == :hidden))
     assert length(public_deck.ligretto) == 10
     assert tl(public_deck.ligretto) |> Enum.all?(&(&1 == :hidden))
 

@@ -640,18 +640,18 @@ defmodule Ligretthol.GameStateTest do
     } do
       public = GameState.public_game(game_state)
       public_deck = GameState.get_player_deck(public, alice.id)
+      real_deck = GameState.get_player_deck(game_state, alice.id)
 
-      assert public_deck.deck == []
+      # the hand keeps its length as :hidden placeholders (stable card list)
+      assert length(public_deck.deck) == length(real_deck.deck)
+      assert Enum.all?(public_deck.deck, &(&1 == :hidden))
+
       # only the top card stays visible, the rest is masked but the length is kept
-      assert hd(public_deck.ligretto) ==
-               hd(GameState.get_player_deck(game_state, alice.id).ligretto)
-
+      assert hd(public_deck.ligretto) == hd(real_deck.ligretto)
       assert length(public_deck.ligretto) == 10
       assert tl(public_deck.ligretto) |> Enum.all?(&(&1 == :hidden))
 
-      assert hd(public_deck.displayed) ==
-               hd(GameState.get_player_deck(game_state, alice.id).displayed)
-
+      assert hd(public_deck.displayed) == hd(real_deck.displayed)
       assert tl(public_deck.displayed) |> Enum.all?(&(&1 == :hidden))
     end
 

@@ -30,6 +30,15 @@
 .card-green { fill: #22c55e; }
 .card-yellow { fill: #eab308; }
 .card-gray { fill: #6b7280; }
+.card-back {
+  fill: #374151;
+  stroke: #9ca3af;
+  stroke-width: 1.5;
+}
+.card-back-hidden {
+  fill: transparent;
+  stroke: none;
+}
 
 .card-number {
   fill: #ffffff;
@@ -67,6 +76,7 @@
 .slot-serie { fill: #064e3b; stroke: #15803d; }
 .slot-ligretto { fill: #7f1d1d; stroke: #dc2626; }
 .slot-displayed { fill: #1f2937; stroke: #6b7280; }
+.slot-deck { fill: #111827; stroke: #4b5563; stroke-dasharray: 4 3; }
 .slot-panel { fill: #1f2937; stroke: #4b5563; }
 
 .button-normal {

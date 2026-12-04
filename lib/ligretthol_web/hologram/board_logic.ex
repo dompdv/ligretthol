@@ -96,10 +96,11 @@ defmodule LigrettholWeb.Hologram.BoardLogic do
   ## SVG scene: flat-layer board
   ##
   ## The board is a single <svg viewBox="0 0 1280 800">. Slots are background
-  ## rects at fixed positions; every visible card is a <g class="card">
-  ## positioned with a CSS `transform: translate(x, y)`. Cards are sorted by
-  ## their id (the {player, color, number} tuple, unique per game) so the
-  ## render order is stable.
+  ## rects at fixed positions; every card is a <g class="card>" positioned
+  ## with a CSS `transform: translate(x, y)`. The card list is stable for the
+  ## whole round — one entry per card, hidden ones rendered face-down — and
+  ## sorted by id (the {player, color, number} tuple, unique per game), so a
+  ## card that moves only changes its own x/y and the DOM node follows it.
 
   # The <svg viewBox="0 0 1280 800"> in Components.Board matches these
   # dimensions; positions below are in viewBox user units.
@@ -117,15 +118,15 @@ defmodule LigrettholWeb.Hologram.BoardLogic do
   @stack_gap 16
   @stack_step_x @card_w + @stack_gap
   @stack_step_y @card_h + @stack_gap
-  @bottom_step 92
+  @bottom_step @card_w
   @bottom_y 600
   @bottom_card_y 616
 
   @doc """
   Builds the whole SVG scene for the board: background slots, free texts,
-  buttons and the flat, id-sorted list of visible cards with their absolute
-  positions. `player_id` is `nil` for a spectator (no action zone, every
-  player in the sidebar).
+  buttons and the flat, id-sorted, stable list of cards with their absolute
+  positions (hidden cards included, rendered face-down). `player_id` is
+  `nil` for a spectator (no action zone, every player in the sidebar).
   """
   def svg_scene(game, player_id) do
     players = GameState.players_full(game)
@@ -152,7 +153,14 @@ defmodule LigrettholWeb.Hologram.BoardLogic do
     slots =
       Enum.map(slots, fn slot ->
         empty = if Map.has_key?(occupied, slot.key), do: nil, else: empty_text_for(slot)
-        Map.put(slot, :empty_text, empty)
+
+        # Pile slots (ligretto, displayed, deck) can hold face-down cards.
+        # The Board paints a single decorative card back on them (under every
+        # card) because the pile's own back cards render invisibly: the card
+        # list is sorted by id for DOM stability, and that sort says nothing
+        # about pile depth, so a back could otherwise paint over the face-up
+        # top card of its own pile.
+        slot |> Map.put(:empty_text, empty) |> Map.put(:pile_back, pile_back?(slot.kind))
       end)
 
     %{
@@ -228,7 +236,7 @@ defmodule LigrettholWeb.Hologram.BoardLogic do
 
       card ->
         {x, y} = central_stack_pos(id)
-        [card_map(card, "central_stack_#{id}", x, y, @card_w, @card_h, false, nil, %{})]
+        [card_map(card, "central_stack_#{id}", x, y, @card_w, @card_h, false, false, nil, %{})]
     end
   end
 
@@ -280,7 +288,16 @@ defmodule LigrettholWeb.Hologram.BoardLogic do
         h: @small_h
       }
 
-      [panel | serie_slots ++ [ligretto, displayed]]
+      deck = %{
+        key: "other_player_#{player.id}_deck",
+        kind: :deck,
+        x: @sidebar_x + @sidebar_w - 16 - @small_w,
+        y: py + 108,
+        w: @small_w,
+        h: @small_h
+      }
+
+      [panel | serie_slots ++ [ligretto, displayed, deck]]
     end)
   end
 
@@ -290,49 +307,74 @@ defmodule LigrettholWeb.Hologram.BoardLogic do
     |> Enum.flat_map(fn {player, idx} ->
       deck = GameState.get_player_deck(game, player.id)
       py = sidebar_panel_y(idx)
+      prefix = "other_player_#{player.id}"
 
       deck_cards(deck, fn
+        :deck, i, card ->
+          card_map(
+            card,
+            slot_key(prefix, :deck, i),
+            @sidebar_x + @sidebar_w - 16 - @small_w,
+            py + 108,
+            @small_w,
+            @small_h,
+            true,
+            true,
+            nil,
+            %{}
+          )
+
         :serie, i, card ->
           card_map(
             card,
-            "other_player_#{player.id}_serie_#{i}",
+            slot_key(prefix, :serie, i),
             @sidebar_x + 16 + (i - 1) * @small_step,
             py + 44,
             @small_w,
             @small_h,
             true,
+            false,
             nil,
             %{}
           )
 
-        :ligretto, _nil, card ->
+        # ligretto: only the top is face-up, the rest is a face-down stack
+        :ligretto, i, card ->
           card_map(
             card,
-            "other_player_#{player.id}_ligretto",
+            slot_key(prefix, :ligretto, i),
             @sidebar_x + 16 + series_count * @small_step,
             py + 44,
             @small_w,
             @small_h,
             true,
+            i > 0,
             nil,
             %{}
           )
 
-        :displayed, _nil, card ->
+        # displayed: only the top is face-up, the rest is a face-down stack
+        :displayed, i, card ->
           card_map(
             card,
-            "other_player_#{player.id}_displayed",
+            slot_key(prefix, :displayed, i),
             @sidebar_x + 16 + (series_count + 1) * @small_step,
             py + 44,
             @small_w,
             @small_h,
             true,
+            i > 0,
             nil,
             %{}
           )
       end)
     end)
   end
+
+  # The top entry of a pile (index 0) carries the zone's own slot key so the
+  # background slot is marked occupied; deeper entries get a suffixed key.
+  defp slot_key(prefix, zone, 0), do: "#{prefix}_#{zone}"
+  defp slot_key(prefix, zone, i), do: "#{prefix}_#{zone}_#{i}"
 
   defp sidebar_texts(game, others) do
     others
@@ -362,7 +404,7 @@ defmodule LigrettholWeb.Hologram.BoardLogic do
   end
 
   defp current_row_x0(series_count) do
-    n = series_count + 4
+    n = series_count + 5
     total_w = n * @bottom_step - (@bottom_step - @card_w)
     @margin + div(@center_right - @margin - total_w, 2)
   end
@@ -406,7 +448,16 @@ defmodule LigrettholWeb.Hologram.BoardLogic do
       key_label: "O"
     }
 
-    serie_slots ++ [ligretto, displayed]
+    deck = %{
+      key: "current_player_deck",
+      kind: :deck,
+      x: x0 + (series_count + 4) * @bottom_step,
+      y: @bottom_card_y,
+      w: @card_w,
+      h: @card_h
+    }
+
+    serie_slots ++ [ligretto, displayed, deck]
   end
 
   defp current_cards(_game, nil, _series_count, _player_id), do: []
@@ -419,39 +470,58 @@ defmodule LigrettholWeb.Hologram.BoardLogic do
       :serie, i, card ->
         card_map(
           card,
-          "current_player_serie_#{i}",
+          slot_key("current_player", :serie, i),
           x0 + (i - 1) * @bottom_step,
           @bottom_card_y,
           @card_w,
           @card_h,
           false,
+          false,
           :play_serie,
           %{serie: i}
         )
 
-      :ligretto, _nil, card ->
+      # ligretto: only the top is face-up, the rest is a face-down stack
+      :ligretto, i, card ->
         card_map(
           card,
-          "current_player_ligretto",
+          slot_key("current_player", :ligretto, i),
           x0 + series_count * @bottom_step,
           @bottom_card_y,
           @card_w,
           @card_h,
           false,
-          :play_ligretto,
+          i > 0,
+          if(i == 0, do: :play_ligretto, else: nil),
           %{}
         )
 
-      :displayed, _nil, card ->
+      # displayed: only the top is face-up, the rest is a face-down stack
+      :displayed, i, card ->
         card_map(
           card,
-          "current_player_displayed",
+          slot_key("current_player", :displayed, i),
           x0 + (series_count + 1) * @bottom_step,
           @bottom_card_y,
           @card_w,
           @card_h,
           false,
-          :play_displayed,
+          i > 0,
+          if(i == 0, do: :play_displayed, else: nil),
+          %{}
+        )
+
+      :deck, i, card ->
+        card_map(
+          card,
+          slot_key("current_player", :deck, i),
+          x0 + (series_count + 4) * @bottom_step,
+          @bottom_card_y,
+          @card_w,
+          @card_h,
+          false,
+          true,
+          nil,
           %{}
         )
     end)
@@ -493,43 +563,62 @@ defmodule LigrettholWeb.Hologram.BoardLogic do
     ]
   end
 
+  # Every card of the deck gets an entry, so the card list keeps a stable
+  # size and order for the whole round: playing a card only changes its
+  # slot_key/position, never the list composition. Hidden cards (the hand,
+  # and everything below the top of ligretto/displayed) render face-down.
   defp deck_cards(nil, _make), do: []
 
   defp deck_cards(deck, make) do
+    deck_cards =
+      deck.deck
+      |> Enum.with_index()
+      |> Enum.map(fn {card, i} -> make.(:deck, i, card) end)
+
     serie_cards = for {i, card} <- deck.series, card != nil, do: make.(:serie, i, card)
 
     ligretto_cards =
-      case list_top(deck.ligretto) do
-        nil -> []
-        card -> [make.(:ligretto, nil, card)]
-      end
+      deck.ligretto
+      |> Enum.with_index()
+      |> Enum.map(fn {card, i} -> make.(:ligretto, i, card) end)
 
     displayed_cards =
-      case list_top(deck.displayed) do
-        nil -> []
-        card -> [make.(:displayed, nil, card)]
-      end
+      deck.displayed
+      |> Enum.with_index()
+      |> Enum.map(fn {card, i} -> make.(:displayed, i, card) end)
 
-    serie_cards ++ ligretto_cards ++ displayed_cards
+    deck_cards ++ serie_cards ++ ligretto_cards ++ displayed_cards
   end
 
-  defp card_map(card, slot_key, x, y, w, h, small, action, params) do
+  defp card_map(card, slot_key, x, y, w, h, small, back, action, params) do
+    hidden? = card == :hidden
+
     %{
-      id: card,
+      id: card_id(card, slot_key),
       slot_key: slot_key,
       x: x,
       y: y,
       w: w,
       h: h,
       small: small,
-      color: elem(card, 1),
-      number: elem(card, 2),
+      back: back or hidden?,
+      color: if(back or hidden?, do: nil, else: elem(card, 1)),
+      number: if(back or hidden?, do: nil, else: elem(card, 2)),
       action: action,
       params: params
     }
   end
 
+  # A real card is its own id (the {player, color, number} tuple). A :hidden
+  # placeholder gets a synthetic id derived from its slot, unique per entry.
+  defp card_id(:hidden, slot_key), do: {:hidden, slot_key}
+  defp card_id(card, _slot_key), do: card
+
+  defp pile_back?(kind) when kind in [:ligretto, :displayed, :deck], do: true
+  defp pile_back?(_kind), do: false
+
   defp empty_text_for(%{kind: :stack}), do: "Vide"
+  defp empty_text_for(%{kind: :deck}), do: "-"
   defp empty_text_for(%{kind: :panel}), do: nil
 
   defp empty_text_for(%{kind: :serie, key: key, index: i}) do

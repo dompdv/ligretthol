@@ -42,6 +42,16 @@ defmodule LigrettholWeb.Hologram.Components.Board do
             class="key-label"
           >{slot[:key_label]}</text>
         {/if}
+        {%if slot[:pile_back] and slot[:empty_text] == nil}
+          <rect
+            x={slot.x}
+            y={slot.y}
+            width={slot.w}
+            height={slot.h}
+            rx="8"
+            class="card-fill card-back"
+          />
+        {/if}
       {/for}
 
       {%for t <- @scene.texts}
@@ -77,19 +87,23 @@ defmodule LigrettholWeb.Hologram.Components.Board do
           style={"transform: translate(#{card.x}px, #{card.y}px)"}
           $click={card_click(card)}
         >
-          <rect
-            width={card.w}
-            height={card.h}
-            rx="8"
-            class={"card-fill card-" <> color_class(card.color)}
-          />
-          <text
-            x={div(card.w, 2)}
-            y={div(card.h, 2)}
-            text-anchor="middle"
-            dominant-baseline="central"
-            class={card_number_class(card)}
-          >{card.number}</text>
+          {%if card.back}
+            <rect width={card.w} height={card.h} rx="8" class="card-fill card-back-hidden" />
+          {%else}
+            <rect
+              width={card.w}
+              height={card.h}
+              rx="8"
+              class={"card-fill card-" <> color_class(card.color)}
+            />
+            <text
+              x={div(card.w, 2)}
+              y={div(card.h, 2)}
+              text-anchor="middle"
+              dominant-baseline="central"
+              class={card_number_class(card)}
+            >{card.number}</text>
+          {/if}
         </g>
       {/for}
     </svg>
@@ -105,11 +119,13 @@ defmodule LigrettholWeb.Hologram.Components.Board do
   defp kind_class(:serie), do: "serie"
   defp kind_class(:ligretto), do: "ligretto"
   defp kind_class(:displayed), do: "displayed"
+  defp kind_class(:deck), do: "deck"
   defp kind_class(:panel), do: "panel"
 
   defp button_class(%{kind: :stuck, stuck: true}), do: "slot button-stuck"
   defp button_class(_b), do: "slot button-normal"
 
+  defp card_class(%{back: true}), do: "card"
   defp card_class(%{action: nil}), do: "card"
   defp card_class(_card), do: "card card-clickable"
 

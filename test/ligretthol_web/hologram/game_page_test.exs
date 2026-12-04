@@ -162,7 +162,7 @@ defmodule LigrettholWeb.Hologram.GamePageTest do
     assert length(component.state.other_players_data) == 2
 
     for player_data <- component.state.other_players_data do
-      assert player_data.deck.deck == []
+      assert Enum.all?(player_data.deck.deck, &(&1 == :hidden))
       assert length(player_data.deck.ligretto) == 10
       [_top | rest] = player_data.deck.ligretto
       assert Enum.all?(rest, &(&1 == :hidden))
