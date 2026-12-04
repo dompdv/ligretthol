@@ -156,6 +156,5 @@ defmodule LigrettholWeb.Hologram.ScreensFlowTest do
     # the effective game merges the public broadcast with the private deck
     assert GameState.get_player_deck(component.state.game, player_id) == deck
     assert length(component.state.current_player_data.deck.displayed) == 3
-    assert is_map(component.state.slot_animations)
   end
 end

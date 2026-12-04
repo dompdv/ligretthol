@@ -15,34 +15,6 @@ module.exports = {
       colors: {
         brand: "#FD4F00",
       },
-      animation: {
-        'slot-flash': 'slot-flash 0.6s ease-in-out',
-        'slot-flash-fast': 'slot-flash 0.4s ease-in-out',
-      },
-      keyframes: {
-        'slot-flash': {
-          '0%': { 
-            'box-shadow': '0 0 0 0px rgba(251, 191, 36, 0)',
-            'border-color': 'currentColor',
-            'background-color': 'currentColor'
-          },
-          '25%': { 
-            'box-shadow': '0 0 0 4px rgba(251, 191, 36, 0.7)',
-            'border-color': 'rgb(251, 191, 36)',
-            'background-color': 'rgba(251, 191, 36, 0.1)'
-          },
-          '75%': { 
-            'box-shadow': '0 0 0 2px rgba(251, 191, 36, 0.4)',
-            'border-color': 'rgb(251, 191, 36)',
-            'background-color': 'rgba(251, 191, 36, 0.05)'
-          },
-          '100%': { 
-            'box-shadow': '0 0 0 0px rgba(251, 191, 36, 0)',
-            'border-color': 'currentColor',
-            'background-color': 'currentColor'
-          }
-        }
-      }
     },
   },
   plugins: [

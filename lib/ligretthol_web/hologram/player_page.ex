@@ -8,9 +8,7 @@ defmodule LigrettholWeb.Hologram.PlayerPage do
   split in two: the sanitized game on `{:game, game_id}` (`:game_updated`)
   and the player's real deck on `{:player, game_id, player_id}`
   (`:my_deck_updated`), so hidden cards never leave the server. The
-  `:countdown` broadcast and the flash animations (diffed against the
-  previous game state, cleared after 700 ms like the old `Process.send_after`)
-  ride on the same channel.
+  `:countdown` broadcast rides on the same channel.
   """
 
   use Hologram.Page
@@ -43,17 +41,17 @@ defmodule LigrettholWeb.Hologram.PlayerPage do
     my_deck = GameState.get_player_deck(game, params.player_id)
     revision = GameServer.get_revision(params.game_id)
     view_game = merge_my_deck(public_game, my_deck, params.player_id)
+    scene = BoardLogic.svg_scene(view_game, params.player_id)
 
     component =
       component
-      |> put_view_state(view_game, params.player_id)
+      |> put_view_state(view_game, params.player_id, scene)
       |> put_state(:public_game, public_game)
       |> put_state(:my_deck, my_deck)
       |> put_state(:game, view_game)
       |> put_state(:revision, revision)
       |> put_state(:countdown, nil)
       |> put_state(:countdown_progress, nil)
-      |> put_state(:slot_animations, %{})
       |> put_state(:invite_url, BoardLogic.invite_url(params.game_id))
       |> put_state(:game_id_short, String.slice(params.game_id, 0, 8))
       |> put_action(name: :tick, delay: @refresh_interval)
@@ -119,14 +117,9 @@ defmodule LigrettholWeb.Hologram.PlayerPage do
         {/if}
 
         {%if @game_state == :round_playing}
-          <Board
-            stacks_data={@stacks_data}
-            series_count={@series_count}
-            current_player={@current_player}
-            current_player_data={@current_player_data}
-            other_players_data={@other_players_data}
-            slot_animations={@slot_animations}
-          />
+          <div class="h-[calc(100vh-4rem)]">
+            <Board scene={@scene} />
+          </div>
         {/if}
 
         {%if @game_state == :round_over}
@@ -191,10 +184,6 @@ defmodule LigrettholWeb.Hologram.PlayerPage do
     component
     |> put_state(:countdown, value)
     |> put_state(:countdown_progress, progress)
-  end
-
-  def action(:clear_animations, _params, component) do
-    put_state(component, :slot_animations, %{})
   end
 
   # Realtime delivery is at-most-once: the tick re-syncs from the
@@ -350,24 +339,14 @@ defmodule LigrettholWeb.Hologram.PlayerPage do
     player_id = component.props.player_id
     my_deck = my_deck || Map.get(component.state, :my_deck)
     game = merge_my_deck(public_game, my_deck, player_id)
+    new_scene = BoardLogic.svg_scene(game, player_id)
 
-    animations =
-      BoardLogic.detect_slot_changes(Map.get(component.state, :game), game, player_id)
-
-    component =
-      component
-      |> put_state(:public_game, public_game)
-      |> put_state(:my_deck, my_deck)
-      |> put_state(:game, game)
-      |> put_state(:revision, revision || Map.get(component.state, :revision))
-      |> put_view_state(game, player_id)
-      |> put_state(:slot_animations, animations)
-
-    if map_size(animations) > 0 do
-      put_action(component, name: :clear_animations, delay: 700)
-    else
-      component
-    end
+    component
+    |> put_state(:public_game, public_game)
+    |> put_state(:my_deck, my_deck)
+    |> put_state(:game, game)
+    |> put_state(:revision, revision || Map.get(component.state, :revision))
+    |> put_view_state(game, player_id, new_scene)
   end
 
   defp player_in_game?(game_id, player_id) do
@@ -377,7 +356,7 @@ defmodule LigrettholWeb.Hologram.PlayerPage do
     |> Enum.any?(&(&1.id == player_id))
   end
 
-  defp put_view_state(component, game, player_id) do
+  defp put_view_state(component, game, player_id, scene) do
     view = BoardLogic.view_data(game, player_id)
 
     component
@@ -392,5 +371,6 @@ defmodule LigrettholWeb.Hologram.PlayerPage do
     |> put_state(:current_player, view.current_player)
     |> put_state(:current_player_data, view.current_player_data)
     |> put_state(:other_players_data, view.other_players_data)
+    |> put_state(:scene, scene)
   end
 end

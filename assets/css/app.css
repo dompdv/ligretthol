@@ -3,3 +3,93 @@
 @import "tailwindcss/utilities";
 
 /* This file is for your main application CSS */
+
+/* --- SVG board ----------------------------------------------------------- */
+
+.board-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.board-svg .card {
+  will-change: transform;
+}
+
+.board-svg .card-clickable {
+  cursor: pointer;
+}
+
+.card-fill {
+  stroke: rgba(0, 0, 0, 0.35);
+  stroke-width: 1;
+}
+.card-red { fill: #ef4444; }
+.card-blue { fill: #3b82f6; }
+.card-green { fill: #22c55e; }
+.card-yellow { fill: #eab308; }
+.card-gray { fill: #6b7280; }
+
+.card-number {
+  fill: #ffffff;
+  font-size: 34px;
+  font-weight: 700;
+  pointer-events: none;
+  user-select: none;
+}
+.card-number-small {
+  font-size: 22px;
+}
+
+.slot {
+  stroke-width: 2;
+}
+.slot-stack { fill: #1f2937; stroke: #4b5563; }
+.slot-serie { fill: #064e3b; stroke: #15803d; }
+.slot-ligretto { fill: #7f1d1d; stroke: #dc2626; }
+.slot-displayed { fill: #1f2937; stroke: #6b7280; }
+.slot-panel { fill: #1f2937; stroke: #4b5563; }
+
+.button-normal {
+  fill: #111827;
+  stroke: #4b5563;
+  stroke-width: 2;
+  cursor: pointer;
+}
+.button-normal:hover { fill: #1f2937; }
+.button-stuck {
+  fill: #ea580c;
+  stroke: #f97316;
+  stroke-width: 2;
+  cursor: pointer;
+}
+.button-stuck:hover { fill: #f97316; }
+
+.slot-empty-text {
+  fill: #6b7280;
+  font-size: 13px;
+  pointer-events: none;
+  user-select: none;
+}
+.panel-title {
+  fill: #e5e7eb;
+  font-size: 15px;
+  font-weight: 600;
+}
+.panel-count {
+  fill: #9ca3af;
+  font-size: 12px;
+}
+.key-label {
+  fill: #fbbf24;
+  font-size: 13px;
+  font-weight: 700;
+  pointer-events: none;
+  user-select: none;
+}
+.button-label {
+  fill: #ffffff;
+  font-size: 13px;
+  pointer-events: none;
+  user-select: none;
+}

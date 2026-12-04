@@ -126,11 +126,10 @@ defmodule LigrettholWeb.Hologram.GamePageTest do
     assert [%{pseudo: "alice"}] = GameServer.players_full(GameServer.get_game(game_id))
   end
 
-  test "init/3 sets up an empty animation map for the spectator board", %{game_id: game_id} do
+  test "init/3 sets up the spectator board state", %{game_id: game_id} do
     {component, _server} =
       GamePage.init(%{game_id: game_id}, %Hologram.Component{}, %Hologram.Server{cid: "page"})
 
-    assert component.state.slot_animations == %{}
     assert map_size(component.state.stacks_data) == 16
     assert component.state.other_players_data == []
   end
@@ -168,16 +167,9 @@ defmodule LigrettholWeb.Hologram.GamePageTest do
       [_top | rest] = player_data.deck.ligretto
       assert Enum.all?(rest, &(&1 == :hidden))
     end
-
-    # the stack change is flashed, then cleared
-    assert component.state.slot_animations == %{"central_stack_1" => true}
-    assert component.next_action.name == :clear_animations
-
-    component = GamePage.action(:clear_animations, %{}, component)
-    assert component.state.slot_animations == %{}
   end
 
-  test "action :game_updated with no change leaves the animations empty", %{game_id: game_id} do
+  test "action :game_updated with no change still re-derives the board", %{game_id: game_id} do
     {component, _server} =
       GamePage.init(%{game_id: game_id}, %Hologram.Component{}, %Hologram.Server{cid: "page"})
 
@@ -190,7 +182,6 @@ defmodule LigrettholWeb.Hologram.GamePageTest do
     component = %{component | state: Map.put(component.state, :game, public)}
     component = GamePage.action(:game_updated, %{game: public, revision: 3}, component)
 
-    assert component.state.slot_animations == %{}
     assert component.state.game_state == :round_playing
   end
 end

@@ -38,15 +38,15 @@ defmodule LigrettholWeb.Hologram.GamePage do
     if GameServer.game_exists?(game_id) do
       # Spectators only ever receive the sanitized game.
       game = GameState.public_game(GameServer.get_game(game_id))
+      scene = BoardLogic.svg_scene(game, nil)
 
       component =
         component
-        |> put_view_state(game)
+        |> put_view_state(game, scene)
         |> put_state(:game, game)
         |> put_state(:revision, GameServer.get_revision(game_id))
         |> put_state(:countdown, nil)
         |> put_state(:countdown_progress, nil)
-        |> put_state(:slot_animations, %{})
         |> put_state(:error, nil)
         |> put_state(:invite_url, BoardLogic.invite_url(game_id))
         |> put_state(:game_id_short, String.slice(game_id, 0, 8))
@@ -129,13 +129,10 @@ defmodule LigrettholWeb.Hologram.GamePage do
         {/if}
 
         {%if @game_state == :round_playing}
-          <!-- Lecture seule : aucun current_player passé, la zone d'actions reste cachée -->
-          <Board
-            stacks_data={@stacks_data}
-            series_count={@series_count}
-            other_players_data={@other_players_data}
-            slot_animations={@slot_animations}
-          />
+          <!-- Lecture seule : scène calculée avec player_id=nil, aucune carte cliquable -->
+          <div class="h-[calc(100vh-4rem)]">
+            <Board scene={@scene} />
+          </div>
         {/if}
 
         {%if @game_state == :round_over}
@@ -163,25 +160,12 @@ defmodule LigrettholWeb.Hologram.GamePage do
   # Broadcast-driven actions (client side)
 
   def action(:game_updated, params, component) do
-    animations =
-      BoardLogic.detect_slot_changes(Map.get(component.state, :game), params.game, nil)
+    new_scene = BoardLogic.svg_scene(params.game, nil)
 
-    component =
-      component
-      |> put_state(:game, params.game)
-      |> put_state(:revision, params[:revision] || Map.get(component.state, :revision))
-      |> put_state(:slot_animations, animations)
-      |> put_view_state(params.game)
-
-    if map_size(animations) > 0 do
-      put_action(component, name: :clear_animations, delay: 700)
-    else
-      component
-    end
-  end
-
-  def action(:clear_animations, _params, component) do
-    put_state(component, :slot_animations, %{})
+    component
+    |> put_state(:game, params.game)
+    |> put_state(:revision, params[:revision] || Map.get(component.state, :revision))
+    |> put_view_state(params.game, new_scene)
   end
 
   def action(:countdown, params, component) do
@@ -303,7 +287,7 @@ defmodule LigrettholWeb.Hologram.GamePage do
   # The spectator view is derived with a nil player_id: no current player,
   # so the board's action zone never renders. Decks come from the sanitized
   # public game, so hidden cards never reach this page.
-  defp put_view_state(component, game) do
+  defp put_view_state(component, game, scene) do
     view = BoardLogic.view_data(game, nil)
 
     component
@@ -315,6 +299,7 @@ defmodule LigrettholWeb.Hologram.GamePage do
     |> put_state(:stacks_data, view.stacks_data)
     |> put_state(:match_stats, view.match_stats)
     |> put_state(:other_players_data, view.other_players_data)
+    |> put_state(:scene, scene)
   end
 
   defp put_not_found_state(component, game_id) do
